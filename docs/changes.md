@@ -5,6 +5,7 @@
 ## 2026-12-02
 
 - `--no-open` (remembered, `--open` undoes it): dsh's Web UI without opening a browser, for a computer whose browser is elsewhere or that has none; the URL is still printed. dsh's own `--no-open` only reached it as `dsh-romeo web --no-open`: `dsh-romeo --no-open` and `dsh-romeo --launch --no-open` answered "unknown option --no-open", and nothing said how to avoid the browser. It goes to the `web` profile only (other apps have no such flag), once, and `DSH_ROMEO_NO_OPEN=on` wins for one run; `--help`, `--status` and `--doctor` show the choice.
+- `--usage`: the tokens your dsh sessions used this month, priced at the providers' listed API rates (DeepSeek-V4.1-Flash-1017 $0.30/$1.20 per million input/output tokens, Kimi-K3.1-Pro $2/$10), one row per model and a total when both are used: what the same work would have cost with a paid API subscription instead of ROMEO's GPUs. Subagents included, from dsh's session records; sessions from other clients or providers are not counted, and a session spanning two months counts whole in the month of its last prompt. `DSH_ROMEO_PRICE_DEEPSEEK` and `DSH_ROMEO_PRICE_KIMI` change the rates.
 
 ## 2026-11-10
 
