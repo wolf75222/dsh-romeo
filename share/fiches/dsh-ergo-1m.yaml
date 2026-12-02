@@ -1,0 +1,143 @@
+# ==============================================================================
+# Amazon Ergo for DeepSeek Harness: vLLM, 4 nodes (16 GH200), 1M context
+# ==============================================================================
+# romeollmtool fiche installed by dsh-romeo in ~/.romeollmtool/configs.
+# Use it with dsh-romeo --models ergo (or ergo+deepseek).
+#
+# Amazon Ergo (Amazon-FMR/Ergo, rev. 368c8664, 1 December 2026): 1.1T-parameter
+# MoE, 55B active, 64 layers (3 of 4 with a 512-token sliding window, every 4th
+# global, GQA 64/8), 256 ReLU^2 experts top-8 + 1 shared, MXFP4 experts, 1M
+# context, 128K output, text only, always reasons. 626 GB: 39 GB of weights
+# per GPU on 16 GH200 (96 GB each); 8 GPUs would leave no room for the cache.
+# Its DSpark draft (Amazon-FMR/Ergo-dspark, rev. dd6ea892, 3.2B, BF16) runs
+# through vLLM's DFlash/Qwen3 draft.
+#
+# Engine: no vLLM release has Ergo yet (vllm-project/vllm#71117, Docker image
+# only, and no pipeline parallelism there). The engine is a personal one
+# (engine_dir:): the Python of the closed vllm-project/vllm#71231 (pipeline
+# parallelism and DSpark over PP, stacked on #71117; its branch is kept on its
+# author's fork), on its merge base with main, built on an armgpu node by
+# engines/build-vllm-ergo-sm90.sbatch. The kernels are compiled there with
+# CUDA 13.0 for Hopper only: the precompiled wheels of that commit are built
+# with CUDA 13.2, whose PTX ROMEO's driver (590, CUDA 13.1) refuses
+# ("the provided PTX was compiled with an unsupported toolchain"). Its Rust frontend is the
+# merge base's, without Ergo's renderer: VLLM_USE_RUST_FRONTEND=0, the Python
+# one renders and parses Ergo.
+#
+# Weights and engine are on project r260105's storage. Other projects: stage
+# them with the same scripts and change every /project/r260105/rmdraux path below
+# (weights, draft, engine, caches, TMPDIR).
+#
+# Starting point: Amazon's vLLM recipe for H200 (Marlin for the MXFP4 experts,
+# DSpark with 8 draft tokens, probabilistic drafts with block verification;
+# its --draft-kv-pool is not in this engine, and its FlashInfer attention needs
+# kernels not yet published for FlashInfer 0.7.6: vLLM picks the backend) and what ROMEO kept for
+# Kimi-K3.1-Pro on the same nodes: TP8 over 2 nodes and pipeline stages,
+# fastsafetensors, async scheduling, NCCL over InfiniBand, 32 CPUs per node,
+# --stream-interval 4.
+# A/B on ROMEO (2026-12-02, same-time controls; docs/tuning.md):
+# - TP4 x PP4 (tensor parallelism inside a node, on NVLink; 4 pipeline stages
+#   over InfiniBand): 50-56 tok/s per agent at 16 agents and 884-889 in all at
+#   32, against 32 and 547 for TP8 x PP2 and 34 and 501 for TP16 without PP;
+#   TTFT halved at 128K. 4.85M tokens of KV cache (4.6 full 1M contexts);
+# - DSpark k=4: the draft has 30 % of 8 tokens accepted, 50 % of 4, 65 % of 2;
+#   k=4 +3 to +7 % against k=8 on most points, k=2 loses up to 22 % alone.
+# Expert parallelism is required: Ergo normalizes each expert's output before
+# the top-k sum, so with TP > 1 vLLM refuses to start without it.
+# fastsafetensors hangs with pipeline parallelism: each stage skips the shards
+# of the other's layers while fastsafetensors broadcasts over all ranks, and
+# the start ends on NCCL's 10-minute timeout. With PP: the standard loader.
+# Amazon's sampling: temperature 1.0, top_p 0.99.
+# ==============================================================================
+
+id: dsh-ergo-1m
+display_name: "Amazon Ergo for dsh, 4 nodes TP4 x PP4 + DSpark k=4, 1M context"
+verified: experimental
+verified_note: "tuned for DeepSeek Harness agents (dsh-romeo)"
+engine: vllm
+license: "Amazon Ergo Open-Weights License"
+license_usage: open
+category: [general, reasoning, tools, long-context, moe]
+
+env:
+  NCCL_IB_HCA: "mlx5_0,mlx5_1,mlx5_2,mlx5_3"
+  NCCL_SOCKET_IFNAME: "ibp3s0"
+  GLOO_SOCKET_IFNAME: "ibp3s0"
+  # No NVLink between nodes: plain NCCL over InfiniBand.
+  NCCL_MNNVL_ENABLE: "0"
+  NCCL_NVLS_ENABLE: "0"
+  NCCL_CUMEM_ENABLE: "1"
+  VLLM_ALLREDUCE_USE_FLASHINFER: "0"
+  VLLM_ALLREDUCE_USE_SYMM_MEM: "0"
+  VLLM_USE_RUST_FRONTEND: "0"
+  VLLM_ENGINE_READY_TIMEOUT_S: "7200"
+  VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS: "3600"
+  PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+  RAY_memory_monitor_refresh_ms: "0"
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"
+  # Before the job starts on each node: drop the page cache that earlier jobs left on the GPU memory
+  # (the models' files) and our stale NCCL files in /dev/shm (share/prestart/sitecustomize.py).
+  PYTHONPATH: "/home/__USER__/.dsh-romeo/prestart"
+  DSH_ROMEO_EVICT: "/project/r260105/rmdraux/ergo/models:/project/r260105/rmdraux/kimi-k31-pro/models:/gpfs/scratch/romeotools/llmstorage/unsloth/DeepSeek-V4.1-Flash-1017"
+  # Compilation caches on /project: faster later starts.
+  HF_HOME: "/project/r260105/rmdraux/ergo/cache/huggingface"
+  TRITON_CACHE_DIR: "/project/r260105/rmdraux/ergo/cache/triton"
+  TORCHINDUCTOR_CACHE_DIR: "/project/r260105/rmdraux/ergo/cache/inductor"
+  VLLM_CACHE_ROOT: "/project/r260105/rmdraux/ergo/cache/vllm"
+  CUDA_CACHE_PATH: "/project/r260105/rmdraux/ergo/cache/cuda"
+  FLASHINFER_WORKSPACE_BASE: "/tmp/flashinfer-ergo-__USER__"
+  # JIT builds off /scratch_p (file quota).
+  TMPDIR: "/project/r260105/rmdraux/ergo/tmp"
+
+slurm:
+  time: "24:00:00"
+  nodes: 4
+  gpus: 4
+  cpus: 32
+  memory: "500G"
+  constraint: "armgpu"
+  reservation: ""
+
+vllm:
+  engine_dir: "/project/r260105/rmdraux/engines/vllm-ergo-sm90"
+  model: "/project/r260105/rmdraux/ergo/models/Ergo-368c8664"
+  served_model_name: "dsh-ergo-1m"
+  tensor_parallel_size: 4
+  pipeline_parallel_size: 4
+  extra_args:
+    - "--disable-custom-all-reduce"
+    - "--load-format"
+    - "auto"
+    # Ergo normalizes each expert's output before the top-k sum: whole experts per rank.
+    - "--enable-expert-parallel"
+    - "--moe-backend"
+    - "marlin"
+    - "--gpu-memory-utilization"
+    - "0.85"
+    - "--max-model-len"
+    - "1048576"
+    - "--override-generation-config"
+    - '{"max_new_tokens": 131072}'
+    - "--max-num-seqs"
+    - "64"
+    - "--async-scheduling"
+    - "--enable-chunked-prefill"
+    - "--enable-prefix-caching"
+    - "--enable-prompt-tokens-details"
+    - "--enable-auto-tool-choice"
+    - "--tool-call-parser"
+    - "ergo"
+    - "--tool-strict-level"
+    - "function"
+    - "--reasoning-parser"
+    - "ergo"
+    - "--stream-interval"
+    - "4"
+    - "--speculative-config"
+    - '{"method":"dspark","model":"/project/r260105/rmdraux/ergo/draft/models/Ergo-dspark-dd6ea892","num_speculative_tokens":4,"attention_backend":"FLASH_ATTN","draft_sample_method":"probabilistic","rejection_sample_method":"block"}'
+
+generation:
+  temperature: 1.0
+  top_p: 0.99
+  max_tokens: 131072

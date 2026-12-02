@@ -14,6 +14,20 @@ The gateway forwards every `/v1/...` request to vLLM, which speaks three APIs: O
 
 Arguments after the command are the client's own: `dsh-romeo --run codex exec "fix the tests"`, `dsh-romeo --run claude -p "..."`. None of these clients' own settings are modified, and the gateway's key is never written to disk (with voice on, only the Whisper job's own key is, in `~/.config/dsh-romeo/whisper.key`, readable by you only).
 
+## Claude Desktop
+
+`dsh-romeo --claude-desktop` (with `--launch` if no job runs) prepares the model and the tunnel, then prints what to set in Claude Desktop's third-party inference: the app's chats and its Code tab then run on the ROMEO model. vLLM speaks Anthropic's Messages API itself, so no proxy (LiteLLM...) is needed. In the app: **Help > Troubleshooting > Enable Developer Mode**, then **Developer > Configure Third-Party Inference**:
+
+| | |
+|---|---|
+| Inference provider | Gateway |
+| Gateway base URL | `http://127.0.0.1:11318` (no `/v1`) |
+| Credential kind | Static API key |
+| API key | the gateway's key: in a terminal on macOS, `--claude-desktop` copies it to the clipboard instead of printing it |
+| Model | the agent's served model, e.g. `dsh-ergo-1m` (the small/fast one: DeepSeek with `ergo+deepseek` or `kimi+deepseek`) |
+
+Apply and restart the app. dsh-romeo writes none of the app's settings. The tunnel must stay open (until `dsh-romeo --stop`): after your computer slept, run `dsh-romeo --claude-desktop` again; when ROMEO's gateway restarted, its key changed: paste the new one. Features that need Anthropic's own servers (cloud sessions, for example) are not available in third-party mode. In a terminal, `dsh-romeo --run claude` needs no setting at all.
+
 ## Editors and other tools
 
 ```bash

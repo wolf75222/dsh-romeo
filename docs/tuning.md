@@ -35,6 +35,26 @@ It starts from the Kimi K3 measurements (October 2026): TP8 x PP4, DCP8, `--no-a
 
 9 agents on 128K prompts: 14.0-14.7 tok/s each (6.4 before). One agent at 800K tokens: 37 tok/s. Images read correctly on the production fiche. Left out: 16K prefill chunks (-28 to -39 % per agent from 4 agents), DSpark (no Hopper backend runs its draft under DCP; without DCP, 804K tokens of KV cache in all), and on the current engine (2026-11-06): CUDA graphs up to 8192 tokens (same speed, 16 % less KV cache), `--max-num-seqs 8` (19 % slower for 9 agents at 128K), 4 NCCL queue pairs (within the noise), DCP2 (same speed as DCP4, half the KV cache), TP4 x PP8 (-23 to -52 % from 4 agents), Humming (no change). The model starts in about 12 min, 6 of them reading the weights.
 
+## Amazon Ergo
+
+`dsh-romeo --models ergo` (or `ergo+deepseek`) serves Amazon Ergo (experimental): 1.1T parameters, 55B active, 626 GB of MXFP4 weights on 4 nodes (16 GH200; three jobs fit within the 60-GPU account limit), 1M context, 128K output, text only. No vLLM release has Ergo yet ([vllm-project/vllm#71117](https://github.com/vllm-project/vllm/pull/71117)) and that PR has no pipeline parallelism: the engine is that PR plus the closed [#71231](https://github.com/vllm-project/vllm/pull/71231) stacked on it (pipeline parallelism, DSpark over PP), with vLLM's kernels compiled on ROMEO with CUDA 13.0 for Hopper. The precompiled kernels of that vLLM commit are built with CUDA 13.2, whose PTX ROMEO's driver (CUDA 13.1) refuses, and Marlin's MoE kernels only exist as PTX on Hopper. Weights, draft and engine are on project r260105's storage; the build script is `engines/build-vllm-ergo-sm90.sbatch` there.
+
+Required on this engine: `--enable-expert-parallel` (Ergo normalizes each expert's output before the top-k sum, so vLLM refuses TP > 1 without it), and the standard weight loader with pipeline parallelism (fastsafetensors hangs: each stage skips the other's shards while it broadcasts over all ranks).
+
+A/B on ROMEO (2026-12-02, 16K prompts unless said, same-time controls), from Amazon's H200 recipe (Marlin MoE, DSpark k=8 with probabilistic drafts and block verification):
+
+| tok/s per agent | 1 | 4 | 16 | 32 | 32 agents in all | 1 at 128K | 8 at 128K | KV cache |
+|---|---|---|---|---|---|---|---|---|
+| TP8 x PP2 | 120 | 70 | 32 | 23 | 547 | 102 | 15.2 | 6.58M |
+| TP16, no PP | 72 | 88 | 34 | 24 | 501 | 78 | 10.1 | 3.62M |
+| **TP4 x PP4** | 117-139 | 86-89 | 50-56 | 36-37 | 884-889 | 109-125 | 20.6-20.7 | 4.61M |
+| TP4 x PP4, DSpark k=4 | 143 | 88 | 53 | 39 | 941 | 132 | 21.9 | 4.85M |
+| TP4 x PP4, DSpark k=2 | 112 | 77 | 50 | 39 | 937 | 96 | 21.7 | 4.96M |
+
+TP4 x PP4 keeps tensor parallelism inside a node (NVLink) and only passes activations between nodes: +55 to +60 % per agent from 16 agents against TP8 over InfiniBand, time to first token halved at 128K. Ergo's draft accepts 30 % of 8 tokens, 50 % of 4, 65 % of 2: k=4 is kept (+3 to +7 % on most points against k=8, 5 % more KV cache; k=2 loses alone). 4.85M tokens of KV cache hold 4.6 full 1M contexts; Ergo's sliding-window layers keep it small per token.
+
+Then, against k=4 at the same time: draft tokens drawn greedily lose 6 to 21 % (fewer accepted, 41-46 % against 44-55 %), so probabilistic drafts stay, as for DeepSeek; without async scheduling, -3 to -9 % from 4 agents on (no collapse: this engine has no pipeline-parallel issue with it, unlike Kimi's before its patch). One agent's speed swings with how predictable its text is (40 to 73 % accepted): compare the 16- and 32-agent columns first.
+
 ## The fast gateway
 
 `DSH_ROMEO_GATEWAY=fast` starts a second, unmanaged gateway on the login node ([share/gateway](../share/gateway)): `romeollmtool`'s own gateway with a patch loaded at start, the same key and the same jobs, 4 processes sharing the port, 8 hours of life, stopped by `dsh-romeo --stop`. If it cannot start (for example after an update of `romeollmtool`), dsh-romeo says so and uses the standard gateway.

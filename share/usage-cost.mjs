@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 const BUCKETS = ['uncachedInputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens']
 const SESSIONS = join('storages', 'session_projcache', 'sessions')
-const FAMILIES = [['kimi', /kimi/i], ['deepseek', /deepseek/i]]
+const FAMILIES = [['kimi', /kimi/i], ['ergo', /ergo/i], ['deepseek', /deepseek/i]]
 
 function bucket(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : 0

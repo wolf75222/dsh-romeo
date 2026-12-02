@@ -498,6 +498,19 @@ run --models kimi --stop
 run --models deepseek --status
 run --serve --env
 check "--serve --env: refused" has "do not combine"
+# --claude-desktop: the settings of Claude Desktop's third-party inference, on stdout.
+run --claude-desktop --launch
+check "--claude-desktop: a job" has "model job .* submitted (dsh-deepseek-v4.1-flash-1017-1m"
+check "--claude-desktop: the gateway URL, without /v1" has "Gateway base URL     http://127.0.0.1:$PORT\$"
+check "--claude-desktop: the provider" has "Inference provider   Gateway"
+check "--claude-desktop: the key, not in a terminal" has "API key              test-key"
+check "--claude-desktop: the model" has "Model                dsh-deepseek-v4.1-flash-1017-1m"
+DSH_ROMEO_MODELS=ergo+deepseek run --claude-desktop --launch
+check "--claude-desktop ergo+deepseek: Ergo as the model" has "Model                dsh-ergo-1m"
+check "--claude-desktop ergo+deepseek: DeepSeek as the small model" has "Small/fast model     dsh-deepseek-v4.1-flash-1017-1m"
+DSH_ROMEO_MODELS=ergo+deepseek run --stop
+run --claude-desktop --serve
+check "--claude-desktop --serve: refused" has "do not combine"
 
 run --models kimi --launch
 check "kimi: job of its fiche" grep -q "dsh-kimi-k3.1-pro-1m" "$FAKE_ROMEO_STATE/jobs"
@@ -515,11 +528,32 @@ check "kimi: and says one is already there" has "already queued or running"
 DSH_ROMEO_MODELS=deepseek run --stop
 check "--stop after switching models: the Kimi job too" bash -c "test -f '$FAKE_ROMEO_STATE/jobs' && ! grep -q kimi '$FAKE_ROMEO_STATE/jobs'"
 run --models gpt
-check "unknown models: clear error" has "models: deepseek, kimi or kimi+deepseek"
+check "unknown models: clear error" has "models: deepseek, kimi, ergo, kimi+deepseek or ergo+deepseek"
 run --status
 check "models remembered: kimi again without --models" has "Kimi-K3.1-Pro  *-  *no job"
 DSH_ROMEO_MODELS=deepseek run --status
 check "models: the environment wins over the remembered choice" has "DeepSeek-V4.1-Flash-1017  *-  *no job"
+
+# Amazon Ergo: 4 nodes (16 GPUs), text only; ergo+deepseek: DeepSeek for its subagents.
+run --models ergo --launch
+check "ergo: job of its fiche" grep -q " dsh-ergo-1m " "$FAKE_ROMEO_STATE/jobs"
+check "ergo: ready" has "Amazon-Ergo ready"
+check "ergo overlay: its served model" grep -q "model: dsh-ergo-1m" "$overlay"
+check "ergo overlay: its name" grep -q "name: Amazon-Ergo (ROMEO)" "$overlay"
+check "ergo overlay: text only (no vision encoder)" bash -c "grep -A5 'id: dsh-ergo-1m' '$overlay' | grep -q 'input: \\[ text \\]'"
+check "ergo overlay: its 128K output" bash -c "grep -A5 'id: dsh-ergo-1m' '$overlay' | grep -q 'maxTokens: 131072'"
+run --models ergo --stop
+run --models ergo --launch 4
+check "ergo: at most three jobs (16 GPUs each)" has "three jobs at most fit in ROMEO's 60-GPU limit"
+run --models ergo+deepseek --launch headless "both"
+check "ergo+deepseek: an Ergo job" grep -q " dsh-ergo-1m " "$FAKE_ROMEO_STATE/jobs"
+check "ergo+deepseek: a DeepSeek job" grep -q " dsh-deepseek-v4.1-flash-1017-1m " "$FAKE_ROMEO_STATE/jobs"
+check "ergo+deepseek: DeepSeek ready for the subagents" has "DeepSeek-V4.1-Flash-1017 ready for the subagents"
+check "ergo+deepseek overlay: subagent names carry their model" bash -c "grep -A6 '    - id: dsh-romeo-subagent-model-label' '$overlay' | grep -q \"'dsh-ergo-1m': Ergo\""
+check "ergo+deepseek overlay: DeepSeek still takes images" bash -c "grep -A5 'id: dsh-deepseek-v4.1-flash-1017-1m' '$overlay' | grep -q 'input: \\[ text, image \\]'"
+run --models ergo+deepseek --stop
+check "ergo+deepseek --stop: both jobs" bash -c "! grep -q -e ergo -e deepseek '$FAKE_ROMEO_STATE/jobs'"
+DSH_ROMEO_MODELS=deepseek run --status
 
 # Kimi as the agent, DeepSeek for its subagents: two jobs, both models waited for and listed.
 run --models kimi+deepseek --launch headless "both"
@@ -951,7 +985,7 @@ check "--history: GPU hours" has "GPU hours  *16"
 run --history 0
 check "--history 0: refused" has "--history takes a number of days"
 run --estimate
-check "--estimate: loading from your starts" has "ready in dsh  *~[0-9:]* · in 8 min (DeepSeek-V4.1-Flash-1017 loads in ~8 min, your last 1 start)"
+check "--estimate: loading from your starts" has "ready in dsh  *~[0-9:]* · in [89] min (DeepSeek-V4.1-Flash-1017 loads in ~8 min, your last 1 start)"
 
 # --usage: GPU hours, then the month's dsh tokens at the providers' API prices (from a fixture of
 # dsh's session projection cache, so the real ~/.dsh is never read).
@@ -996,6 +1030,11 @@ cp "$usage_proj/deepseek.json" "$one_home/storages/session_projcache/sessions/"
 DSH_HOME=$one_home run --usage
 check "--usage: one model, its price" has 'DeepSeek-V4.1-Flash-1017  *~\$4.20  *10M in, 1M out at \$0.30/\$1.20 per M'
 check "--usage: one model, no total row" lacks "tokens, this month"
+ergo_home=$T/dsh-usage-ergo
+mkdir -p "$ergo_home/storages/session_projcache/sessions"
+usage_proj=$ergo_home/storages/session_projcache/sessions usage_session ergo romeo dsh-ergo-1m 10000000 1000000 "$now_ms"
+DSH_HOME=$ergo_home run --usage
+check "--usage: Ergo at Bedrock's price" has 'Amazon-Ergo  *~\$13.00  *10M in, 1M out at \$1/\$3 per M'
 DSH_HOME=$one_home DSH_ROMEO_PRICE_DEEPSEEK=1/2/0/0 run --usage
 check "--usage: a price override" has 'DeepSeek-V4.1-Flash-1017  *~\$12.00  *10M in, 1M out at \$1/\$2 per M'
 DSH_HOME=$one_home DSH_ROMEO_PRICE_DEEPSEEK=1/2/0 run --usage

@@ -137,8 +137,8 @@ cat >"$CONFIG_DIR/config" <<EOF
 # dsh-romeo settings (sourced by bin/dsh-romeo). A variable set in the environment wins.
 ROMEO_SSH_HOST=\${ROMEO_SSH_HOST:-$HOST}
 ROMEO_PROJECT=\${ROMEO_PROJECT:-$PROJECT}
-# Models: deepseek (DeepSeek-V4.1-Flash-1017, 2 nodes), kimi (Kimi-K3.1-Pro, 8 nodes), or
-# kimi+deepseek (Kimi as the agent, DeepSeek for its subagents). dsh-romeo --models overrides it.
+# Models: deepseek (DeepSeek-V4.1-Flash-1017, 2 nodes), kimi (Kimi-K3.1-Pro, 8 nodes), ergo (Amazon
+# Ergo, 4 nodes), or kimi+deepseek, ergo+deepseek (DeepSeek for the subagents). --models overrides it.
 DSH_ROMEO_MODELS=\${DSH_ROMEO_MODELS:-${DSH_ROMEO_MODELS:-deepseek}}
 # A romeollmtool fiche of your own for the agent's model, e.g. deepseek-v4.1-flash-vllm (ROMEO's
 # validated fiche: 1 node, 262K context). Empty: the fiche of the models above.
@@ -249,7 +249,8 @@ ${G}dsh-romeo is installed.${N} Start the model and open dsh:
     dsh-romeo --stop          # when you are done: the jobs use GPU hours of $PROJECT
 
 Other models: dsh-romeo --models kimi+deepseek --launch (Kimi-K3.1-Pro, 8 nodes, with DeepSeek for its
-subagents; project r260105), voice input: --voice on (docs/usage.md).
+subagents) or --models ergo+deepseek (Amazon Ergo, 4 nodes; both: project r260105), voice input:
+--voice on (docs/usage.md).
 
 Something wrong? dsh-romeo --doctor. Shell completion: add eval "\$(dsh-romeo --completion zsh)" to ~/.zshrc.
 

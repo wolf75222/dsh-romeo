@@ -1,6 +1,6 @@
 # dsh-romeo
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh), DeepSeek's coding agent, on your computer, with DeepSeek-V4.1-Flash-1017 or Kimi-K3.1-Pro running on the GPUs of the [ROMEO](https://romeo.univ-reims.fr/) cluster: one command starts the model, opens the tunnel and opens dsh. Kimi can also run the agent while DeepSeek runs its subagents. The same model serves any other client: opencode, Codex, Claude Code, Aider, your editor.
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh), DeepSeek's coding agent, on your computer, with DeepSeek-V4.1-Flash-1017, Kimi-K3.1-Pro or Amazon Ergo running on the GPUs of the [ROMEO](https://romeo.univ-reims.fr/) cluster: one command starts the model, opens the tunnel and opens dsh. Kimi can also run the agent while DeepSeek runs its subagents. The same model serves any other client: opencode, Codex, Claude Code, Aider, your editor.
 
 ![dsh-romeo --launch starts DeepSeek-V4.1-Flash-1017 on ROMEO and opens the dsh Web UI, where an agent fixes a failing test; then the Trajectory tab of that session](img/dsh-romeo.gif)
 
@@ -35,13 +35,14 @@ Then run `dsh-romeo --launch` (in a new terminal if `install.sh` said `~/.local/
 Options go before the command and are remembered for the next runs:
 
 - `--models kimi`: Kimi-K3.1-Pro instead of DeepSeek (32 GH200; its weights are open to project r260105 only). `--models kimi+deepseek`: Kimi for the agent, DeepSeek for its subagents.
+- `--models ergo`: Amazon Ergo, Amazon's 1.1T open-weights coding model (16 GH200, text only; project r260105 only). `--models ergo+deepseek`: Ergo for the agent, DeepSeek for its subagents.
 - `--voice on`: dsh's microphone button, transcribed by Whisper on ROMEO.
 - `--web on`: web search in dsh, through RustXNG on the ROMEO login node (nothing to install on your computer).
 - `--no-open`: dsh's Web UI without opening a browser (the URL is still printed; `--open` opens it again).
 
-Both models read images: paste a screenshot or attach a picture in dsh, nothing to turn on.
+DeepSeek and Kimi read images: paste a screenshot or attach a picture in dsh, nothing to turn on (Ergo reads text only).
 
-Other clients: `--desktop` (the [DeepSeek Harness desktop app](https://github.com/deepseek-ai/deepseek-harness/releases) on macOS; on Linux, [dsh-desktop](https://github.com/gnoooo/dsh-linux-app), a separate install that opens and returns), `headless "a task"` (for scripts), `--run opencode` (or `codex`, `claude`, `aider`...), `--serve` (only the endpoint, for an editor). `dsh-romeo --help` lists everything; [Usage](docs/usage.md) explains each command.
+Other clients: `--desktop` (the [DeepSeek Harness desktop app](https://github.com/deepseek-ai/deepseek-harness/releases) on macOS; on Linux, [dsh-desktop](https://github.com/gnoooo/dsh-linux-app), a separate install that opens and returns), `headless "a task"` (for scripts), `--run opencode` (or `codex`, `claude`, `aider`...), `--serve` (only the endpoint, for an editor), `--claude-desktop` (the settings for Claude Desktop's third-party inference: its Code tab on the ROMEO model). `dsh-romeo --help` lists everything; [Usage](docs/usage.md) explains each command.
 
 ## Docs
 

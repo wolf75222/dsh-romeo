@@ -48,6 +48,7 @@ Host romeo
 | `dsh-romeo --launch` | starts the model (one job, 2 nodes, 8 GH200), waits until it answers (8 to 13 min in our tests), opens the dsh Web UI |
 | `dsh-romeo` | opens the Web UI while the job runs |
 | `dsh-romeo --desktop` | opens a desktop app on the ROMEO model instead of the Web UI. **macOS**: the DeepSeek Harness app; dsh-romeo writes the provider into the app's `~/.dsh/profiles/desktop/cordis.patch.yml`, keeping the settings the app saves there (theme, permissions, account...; a copy of the file before dsh-romeo's first run is in `cordis.patch.yml.before-dsh-romeo`) and restarts the app if it runs, since it reads the key at start only. **Linux**: [dsh-desktop](https://github.com/gnoooo/dsh-linux-app), a native window around dsh's Web UI, a separate install (`install.sh` does not install it): dsh-romeo writes the Web UI's overlay, clears a `ROMEO_LLM_KEY` saved in dsh's credentials, then opens `dsh-desktop --dsh <dsh> --patch <overlay> --workspace <the directory dsh-romeo was started in>` with the key in its environment and returns. `dsh-desktop` is looked up on `PATH`, then in `~/.local/bin` (`DSH_ROMEO_DESKTOP_CMD` overrides). The app is detached from the terminal: its output is in `~/.config/dsh-romeo/dsh-desktop.log`, its backend log in `~/.local/state/dsh-desktop/dsh-web.log`; if no window appears, run `dsh-desktop --check`. A missing app or graphical display is said before any job starts; the tunnel stays until `--stop`. Combines with `--launch` |
+| `dsh-romeo --claude-desktop` | the model and the tunnel, then the settings to paste in Claude Desktop (Developer > Configure Third-Party Inference): its chats and Code tab on the ROMEO model; see [Other clients](clients.md#claude-desktop). Combines with `--launch` and `--models` |
 | `dsh-romeo headless "run the tests and fix them"` | one task, the answer printed on stdout: for scripts |
 | `dsh-romeo web --port 3000` | any dsh profile and argument pass through |
 | `dsh-romeo --launch 3` | three jobs: the gateway spreads the agents over them |
@@ -73,7 +74,7 @@ Host romeo
 | `dsh-romeo --web on` | web search through RustXNG on the ROMEO login node (see below); kept for the next runs |
 | `dsh-romeo --no-open` | dsh's Web UI without opening a browser: the URL is still printed, and any browser can open it; `--open` opens it again. Kept for the next runs, `--launch` included |
 
-`--launch [N]` (1 to 8 jobs; Kimi: 1) combines with the others, in any order with `--models`, `--voice`, `--no-open`, `--serve`, `--env` and `--desktop`: `dsh-romeo --desktop --launch`, `dsh-romeo --launch --run opencode` (before `--run`, whose arguments are the client's). While the model loads, Ctrl-C stops waiting, not the job: run `dsh-romeo` again later.
+`--launch [N]` (1 to 8 jobs; Kimi: 1, Ergo: 3) combines with the others, in any order with `--models`, `--voice`, `--no-open`, `--serve`, `--env` and `--desktop`: `dsh-romeo --desktop --launch`, `dsh-romeo --launch --run opencode` (before `--run`, whose arguments are the client's). While the model loads, Ctrl-C stops waiting, not the job: run `dsh-romeo` again later.
 
 ## Models
 
@@ -82,6 +83,8 @@ Host romeo
 | `deepseek` (default) | DeepSeek-V4.1-Flash-1017 | the same | 2 nodes, 8 GH200 |
 | `kimi` | Kimi-K3.1-Pro | the same | 8 nodes, 32 GH200: one job at most within ROMEO's 60-GPU account limit |
 | `kimi+deepseek` | Kimi-K3.1-Pro | DeepSeek-V4.1-Flash-1017 | one Kimi job and one DeepSeek job (40 GPUs) |
+| `ergo` | Amazon Ergo | the same | 4 nodes, 16 GH200: three jobs at most within the 60-GPU limit |
+| `ergo+deepseek` | Amazon Ergo | DeepSeek-V4.1-Flash-1017 | one Ergo job and one DeepSeek job (24 GPUs) |
 
 `--models` is remembered (in `~/.config/dsh-romeo/models`): after `dsh-romeo --models kimi+deepseek --launch`, a plain `dsh-romeo --desktop` or `dsh-romeo --status` uses the same models, until the next `--models`. `DSH_ROMEO_MODELS` set in the environment wins over it for one command.
 
@@ -89,11 +92,13 @@ Host romeo
 
 dsh's MCP client has no server by default: add one in your own dsh patch, as its README shows. `--status` and `--stop` cover the jobs of both models. With `--run`, Claude Code's small model (`ANTHROPIC_DEFAULT_HAIKU_MODEL`) and opencode's `small_model` go to DeepSeek; `--env` adds `DSH_ROMEO_SUB_MODEL`.
 
-The Kimi weights and its vLLM engine live on project `r260105`'s storage (see [Tuning](tuning.md#kimi-k31-pro)): its fiche works for that project's members.
+The Kimi weights and its vLLM engine live on project `r260105`'s storage (see [Tuning](tuning.md#kimi-k31-pro)): its fiche works for that project's members. So do Amazon Ergo's (see [Tuning](tuning.md#amazon-ergo)). `ergo+deepseek` works as `kimi+deepseek` above, with Ergo in Kimi's place.
+
+Amazon Ergo (Amazon-FMR, 1 December 2026) is a 1.1T-parameter MoE model built for coding agents, with a 1M context and 128K tokens of output. It always reasons (dsh's effort setting changes nothing) and reads no images: dsh-romeo declares it text only, so dsh offers no attachment on it.
 
 ## Images
 
-Both models read images (their vision encoder is served): paste a screenshot or attach a picture in dsh, or send `image_url` parts to the endpoint from another client. dsh-romeo declares `input: [text, image]` for each model in dsh's provider, so dsh offers the attachment. Tested on ROMEO on each production fiche: the number in a test image read correctly, at the same speed and with about the same KV cache as text only.
+DeepSeek and Kimi read images (their vision encoder is served; Ergo has none): paste a screenshot or attach a picture in dsh, or send `image_url` parts to the endpoint from another client. dsh-romeo declares `input: [text, image]` for each model in dsh's provider, so dsh offers the attachment. Tested on ROMEO on each production fiche: the number in a test image read correctly, at the same speed and with about the same KV cache as text only.
 
 ## Voice input
 
@@ -136,7 +141,7 @@ On your computer instead, with Docker:
 |---|---|---|
 | `ROMEO_PROJECT` | asked | Slurm project code charged for the model jobs |
 | `ROMEO_SSH_HOST` | `romeo` | ssh alias of a ROMEO login node |
-| `DSH_ROMEO_MODELS` | `deepseek` | `deepseek`, `kimi` or `kimi+deepseek` (see [Models](#models)); the last `--models` wins over the config file |
+| `DSH_ROMEO_MODELS` | `deepseek` | `deepseek`, `kimi`, `ergo`, `kimi+deepseek` or `ergo+deepseek` (see [Models](#models)); the last `--models` wins over the config file |
 | `DSH_ROMEO_VOICE` | `off` | `on`: voice input with Whisper on ROMEO (see [Voice input](#voice-input)); the last `--voice` wins over the config file |
 | `DSH_ROMEO_NO_OPEN` | `off` | `on`: dsh's Web UI opens no browser (see [Commands](#commands)); the last `--no-open` or `--open` wins over the config file |
 | `DSH_ROMEO_VOICE_PORT` | `11319` | local port of the tunnel to the Whisper job |
@@ -150,6 +155,7 @@ On your computer instead, with Docker:
 | `DSH_ROMEO_FAST_PORT`, `DSH_ROMEO_FAST_PROCS` | `11320`, `4` | its port on the login node and its processes |
 | `DSH_ROMEO_PRICE_DEEPSEEK` | `0.30/1.20/0.006/0` | `--usage`: DeepSeek-V4.1-Flash-1017's API price, USD per million tokens: input/output/cache read/cache write |
 | `DSH_ROMEO_PRICE_KIMI` | `2/10/0.2/0` | the same for Kimi-K3.1-Pro |
+| `DSH_ROMEO_PRICE_ERGO` | `1/3/0.03/0` | the same for Amazon Ergo (Amazon Bedrock's price) |
 
 ## Cost
 
