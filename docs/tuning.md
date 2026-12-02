@@ -55,6 +55,18 @@ TP4 x PP4 keeps tensor parallelism inside a node (NVLink) and only passes activa
 
 Then, against k=4 at the same time: draft tokens drawn greedily lose 6 to 21 % (fewer accepted, 41-46 % against 44-55 %), so probabilistic drafts stay, as for DeepSeek; without async scheduling, -3 to -9 % from 4 agents on (no collapse: this engine has no pipeline-parallel issue with it, unlike Kimi's before its patch). One agent's speed swings with how predictable its text is (40 to 73 % accepted): compare the 16- and 32-agent columns first.
 
+### Images for Ergo
+
+Ergo reads no images; a vision model describes them (see [How it works](how-it-works.md)). Measured on ROMEO (2026-12-02) with the bridge's own prompt, on a terminal traceback, a form with an error, a bar chart, dsh's Web UI and 40 lines of dense code (5 facts each for the first four: names, numbers, states; the code: lines transcribed verbatim):
+
+| 1 GPU | Facts | Code lines verbatim | Time per image (median, dense code) | KV cache |
+|---|---|---|---|---|
+| Qwen3-VL-32B, BF16 | 40/40 | 30-31/34 | 12.6 s, 26 s | 76K tokens |
+| **Qwen3-VL-32B, FP8 (online)** | 20/20 | 30/34 | 7.4 s, 15 s | 197K tokens |
+| Gemma-4-E4B | 39/40 | 22/34 | 1.8 s, 4 s | |
+
+A coding agent needs the code and the errors exact, so Qwen3-VL-32B; FP8 keeps its transcriptions at 1.7 times the speed, with room for more images at once. Through the bridge, the same image in a later turn costs nothing (0.7 s, cached).
+
 ## The fast gateway
 
 `DSH_ROMEO_GATEWAY=fast` starts a second, unmanaged gateway on the login node ([share/gateway](../share/gateway)): `romeollmtool`'s own gateway with a patch loaded at start, the same key and the same jobs, 4 processes sharing the port, 8 hours of life, stopped by `dsh-romeo --stop`. If it cannot start (for example after an update of `romeollmtool`), dsh-romeo says so and uses the standard gateway.

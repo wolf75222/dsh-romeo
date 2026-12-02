@@ -1,0 +1,61 @@
+# ==============================================================================
+# Qwen3-VL-32B-Instruct, FP8, 1 GPU: the eyes of a model that reads no images
+# ==============================================================================
+# romeollmtool fiche installed by dsh-romeo in ~/.romeollmtool/configs.
+# Launched beside Amazon Ergo (--vision auto, the default): dsh-romeo's vision
+# bridge (share/vision) has it describe each image of a request for Ergo, then
+# sends Ergo the descriptions. Weights from ROMEO's shared storage.
+#
+# Chosen on ROMEO (2026-12-02), the bridge's own prompt on 5 screenshots
+# (terminal traceback, form, chart, dsh's Web UI, 40 lines of dense code):
+# - Qwen3-VL-32B BF16: 40/40 facts, 31/34 code lines verbatim; 12.6 s median
+#   per image, 26 s for the code; 76K tokens of KV cache;
+# - Qwen3-VL-32B FP8 (online, --quantization fp8): 20/20 facts, 30/34 code
+#   lines; 7.4 s median, 15 s for the code; 197K tokens of KV cache: kept;
+# - Gemma-4-E4B: 39/40 facts but 22/34 code lines; 1.8 s, 4 s for the code.
+# A coding agent needs the code exact: Qwen. Each image is described once (the
+# bridge caches it), then each turn reuses the description.
+# ==============================================================================
+
+id: dsh-vision-qwen3-vl-32b
+display_name: "Qwen3-VL-32B FP8 for dsh-romeo's vision bridge, 1 GPU"
+verified: experimental
+verified_note: "describes images for a text-only model (dsh-romeo --vision)"
+engine: vllm
+license: "Apache 2.0"
+license_usage: open
+category: [vision]
+
+env:
+  HF_HUB_OFFLINE: "1"
+  # Before the job starts: drop the page cache left on the GPU memory by earlier jobs, and our stale
+  # NCCL files in /dev/shm (share/prestart/sitecustomize.py).
+  PYTHONPATH: "/home/__USER__/.dsh-romeo/prestart"
+
+slurm:
+  time: "24:00:00"
+  gpus: 1
+  cpus: 16
+  memory: "96G"
+  constraint: "armgpu"
+  reservation: ""
+
+vllm:
+  version: "0.33.0"
+  model: "/gpfs/scratch/romeotools/llmstorage/Qwen/Qwen3-VL-32B-Instruct"
+  served_model_name: "dsh-vision-qwen3-vl-32b"
+  extra_args:
+    - "--quantization"
+    - "fp8"
+    - "--gpu-memory-utilization"
+    - "0.88"
+    - "--max-model-len"
+    - "32768"
+    - "--limit-mm-per-prompt"
+    - '{"image": 8}'
+    - "--max-num-seqs"
+    - "16"
+
+generation:
+  temperature: 0.2
+  max_tokens: 2048

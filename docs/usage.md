@@ -94,11 +94,11 @@ dsh's MCP client has no server by default: add one in your own dsh patch, as its
 
 The Kimi weights and its vLLM engine live on project `r260105`'s storage (see [Tuning](tuning.md#kimi-k31-pro)): its fiche works for that project's members. So do Amazon Ergo's (see [Tuning](tuning.md#amazon-ergo)). `ergo+deepseek` works as `kimi+deepseek` above, with Ergo in Kimi's place.
 
-Amazon Ergo (Amazon-FMR, 1 December 2026) is a 1.1T-parameter MoE model built for coding agents, with a 1M context and 128K tokens of output. It always reasons (dsh's effort setting changes nothing) and reads no images: dsh-romeo declares it text only, so dsh offers no attachment on it.
+Amazon Ergo (Amazon-FMR, 1 December 2026) is a 1.1T-parameter MoE model built for coding agents, with a 1M context and 128K tokens of output. It always reasons (dsh's effort setting changes nothing) and reads no images. So, by default (`--vision auto`), dsh-romeo launches beside it a small vision model, Qwen3-VL-32B (FP8, 1 GPU, a 4th job), and a bridge on the ROMEO login node, in front of the gateway: each image of a request for Ergo is described by Qwen3-VL (every text verbatim, code and errors included, then the layout and states), and Ergo receives the description in its place. It works for every client: a screenshot pasted in dsh, an image the agent opens with its file tools, Claude Code, Claude Desktop, opencode. Each image is described once (7 s typically, 15 s for a screen of dense code), then reused in the following turns. dsh does not wait for the vision model: until it answers, an image reaches Ergo as a short note saying it is loading. `--vision off` (remembered) launches none of it, and Ergo is then declared text only, so dsh offers no attachment on it. The vision job and the bridge are stopped by `--stop`, and by the idle stop with the other jobs.
 
 ## Images
 
-DeepSeek and Kimi read images (their vision encoder is served; Ergo has none): paste a screenshot or attach a picture in dsh, or send `image_url` parts to the endpoint from another client. dsh-romeo declares `input: [text, image]` for each model in dsh's provider, so dsh offers the attachment. Tested on ROMEO on each production fiche: the number in a test image read correctly, at the same speed and with about the same KV cache as text only.
+DeepSeek and Kimi read images (their vision encoder is served); Ergo has its images described by Qwen3-VL (see [Models](#models)): paste a screenshot or attach a picture in dsh, or send `image_url` parts to the endpoint from another client. dsh-romeo declares `input: [text, image]` for each model in dsh's provider, so dsh offers the attachment. Tested on ROMEO on each production fiche: the number in a test image read correctly, at the same speed and with about the same KV cache as text only.
 
 ## Voice input
 
@@ -135,7 +135,7 @@ On your computer instead, with Docker:
 
 ## Settings
 
-`install.sh` writes most of them to `~/.config/dsh-romeo/config`; a variable set in the environment wins. `--models`, `--voice`, `--web` and `--no-open` are remembered in `~/.config/dsh-romeo/models`, `voice`, `web` and `no-open`. Rarely needed: `DSH_ROMEO_POLL` (seconds between checks while a model loads, or while the voice watcher waits for the Whisper job), `DSH_ROMEO_NOTIFY=off` (no bell or desktop notification when a model is ready after a wait of `DSH_ROMEO_NOTIFY_AFTER`, 60 s), `NO_COLOR` (no colors), `DSH_ROMEO_SOCKET` (the SSH control socket), `DSH_ROMEO_DSH`, `DSH_ROMEO_DESKTOP_APP`, `DSH_ROMEO_DESKTOP_DSH` (which dsh and app to use), `DSH_ROMEO_DESKTOP_CMD` (Linux: which `dsh-desktop`), `DSH_ROMEO_CONFIG_DIR`, `ROMEOLLMTOOL`.
+`install.sh` writes most of them to `~/.config/dsh-romeo/config`; a variable set in the environment wins. `--models`, `--voice`, `--vision`, `--web` and `--no-open` are remembered in `~/.config/dsh-romeo/models`, `voice`, `vision`, `web` and `no-open`. Rarely needed: `DSH_ROMEO_POLL` (seconds between checks while a model loads, or while the voice watcher waits for the Whisper job), `DSH_ROMEO_NOTIFY=off` (no bell or desktop notification when a model is ready after a wait of `DSH_ROMEO_NOTIFY_AFTER`, 60 s), `NO_COLOR` (no colors), `DSH_ROMEO_SOCKET` (the SSH control socket), `DSH_ROMEO_DSH`, `DSH_ROMEO_DESKTOP_APP`, `DSH_ROMEO_DESKTOP_DSH` (which dsh and app to use), `DSH_ROMEO_DESKTOP_CMD` (Linux: which `dsh-desktop`), `DSH_ROMEO_CONFIG_DIR`, `ROMEOLLMTOOL`.
 
 | Variable | Default | |
 |---|---|---|
@@ -145,6 +145,8 @@ On your computer instead, with Docker:
 | `DSH_ROMEO_VOICE` | `off` | `on`: voice input with Whisper on ROMEO (see [Voice input](#voice-input)); the last `--voice` wins over the config file |
 | `DSH_ROMEO_NO_OPEN` | `off` | `on`: dsh's Web UI opens no browser (see [Commands](#commands)); the last `--no-open` or `--open` wins over the config file |
 | `DSH_ROMEO_VOICE_PORT` | `11319` | local port of the tunnel to the Whisper job |
+| `DSH_ROMEO_VISION` | `auto` | `auto`: a model that reads no images (Ergo) gets them described by Qwen3-VL-32B on ROMEO; `off`. The last `--vision` wins over the config file |
+| `DSH_ROMEO_VISION_PORT` | `11321` | port of the vision bridge on the login node |
 | `DSH_ROMEO_FICHE` | empty | a `romeollmtool` fiche of your own for the agent's model, e.g. `deepseek-v4.1-flash-vllm`, ROMEO's validated one (1 node, 262K context, longer to load) |
 | `DSH_ROMEO_TIME` | `08:00:00` | duration of a model job (24 h at most) |
 | `DSH_ROMEO_EFFORT` | `max` | default reasoning effort: `off`, `low`, `high`, `max` |

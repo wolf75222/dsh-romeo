@@ -18,6 +18,8 @@
 #                                 runs the subagents
 #   --voice on|off                voice input in dsh, Whisper on ROMEO (1 GPU)
 #   --web on|off                  web search in dsh, RustXNG on the ROMEO login node (no GPU)
+#   --vision auto|off             auto: a model that reads no images (Ergo) gets them described by
+#                                 Qwen3-VL-32B on ROMEO (1 GPU), for every client
 #   --no-open [on|off]            dsh's Web UI without opening a browser (--open: with it again)
 #   --launch N                    N DeepSeek jobs at once (1-8), for many agents
 #
@@ -63,6 +65,7 @@ ROOT=$(cd "$(dirname "$src")/.." && pwd)
 CONFIG_DIR=${DSH_ROMEO_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/dsh-romeo}
 MODELS_ENV=${DSH_ROMEO_MODELS:-}  # set in the environment: wins over the remembered --models
 VOICE_ENV=${DSH_ROMEO_VOICE:-}
+VISION_ENV=${DSH_ROMEO_VISION:-}
 WEB_ENV=${DSH_ROMEO_WEB:-}
 # shellcheck source=/dev/null
 [ -f "$CONFIG_DIR/config" ] && . "$CONFIG_DIR/config"
@@ -90,6 +93,13 @@ if [ -z "$VOICE_ENV" ] && [ -s "$VOICE_FILE" ]; then
     *) rm -f "$VOICE_FILE" ;;
   esac
 fi
+VISION_FILE=$CONFIG_DIR/vision
+if [ -z "$VISION_ENV" ] && [ -s "$VISION_FILE" ]; then
+  case $(cat "$VISION_FILE") in
+    auto | off) DSH_ROMEO_VISION=$(cat "$VISION_FILE") ;;
+    *) rm -f "$VISION_FILE" ;;
+  esac
+fi
 NO_OPEN_ENV=${DSH_ROMEO_NO_OPEN:-}
 NO_OPEN_FILE=$CONFIG_DIR/no-open
 if [ -z "$NO_OPEN_ENV" ] && [ -s "$NO_OPEN_FILE" ]; then
@@ -102,6 +112,8 @@ fi
 : "${ROMEO_PROJECT:=}"                                   # Slurm project code charged for the model jobs
 : "${DSH_ROMEO_MODELS:=deepseek}"                        # deepseek, kimi, ergo, kimi+deepseek, ergo+deepseek
 : "${DSH_ROMEO_VOICE:=off}"                              # on: voice input, Whisper on ROMEO (1 GPU)
+: "${DSH_ROMEO_VISION:=auto}"                            # auto: images described for a text-only model (Ergo); off
+: "${DSH_ROMEO_VISION_PORT:=11321}"                      # port of the vision bridge on the login node
 : "${DSH_ROMEO_WEB:=off}"                                # on: web search, RustXNG on the ROMEO login node
 : "${DSH_ROMEO_NO_OPEN:=off}"                            # on: dsh's Web UI opens no browser (--no-open)
 : "${DSH_ROMEO_FICHE:=}"                                 # a fiche of your own for the agent's model
@@ -129,6 +141,7 @@ FICHE_DEEPSEEK=dsh-deepseek-v4.1-flash-1017-1m
 FICHE_KIMI=dsh-kimi-k3.1-pro-1m
 FICHE_ERGO=dsh-ergo-1m
 FICHE_VOICE=dsh-whisper-large-v3-turbo
+FICHE_VISION=dsh-vision-qwen3-vl-32b
 PORT=$DSH_ROMEO_PORT
 # Control socket of the shared SSH connection (Unix socket paths are limited to ~100 bytes).
 CTL=${DSH_ROMEO_SOCKET:-$HOME/.ssh/dsh-romeo-$HOST.sock}
@@ -191,7 +204,13 @@ resolve_models() {
     on | off) ;;
     *) die "no-open: on or off, not '$DSH_ROMEO_NO_OPEN'" "dsh-romeo --open" ;;
   esac
-  FICHES=$FICHE${SUB_FICHE:+ $SUB_FICHE}${VOICE_FICHE:+ $VOICE_FICHE}
+  # A vision model beside an agent's model that reads no images (Ergo): it describes the images.
+  case $DSH_ROMEO_VISION in
+    auto) case $FICHE in "$FICHE_ERGO") VISION_FICHE=$FICHE_VISION ;; *) VISION_FICHE='' ;; esac ;;
+    off) VISION_FICHE='' ;;
+    *) die "vision: auto or off, not '$DSH_ROMEO_VISION'" "dsh-romeo --vision auto" ;;
+  esac
+  FICHES=$FICHE${SUB_FICHE:+ $SUB_FICHE}${VOICE_FICHE:+ $VOICE_FICHE}${VISION_FICHE:+ $VISION_FICHE}
 }
 
 # ---------------------------------------------------------------- SSH
@@ -320,8 +339,9 @@ read_fiche() {
   local model=${p}MODEL
   [ -n "${!model}" ] || die "cannot read the served model name of fiche '$fiche'"
   printf -v "${p}LABEL" %s "$(label_of "${!model}")"
-  # Ergo has no vision encoder at all (no --language-model-only to read): text only.
-  case ${!model} in *ergo*) printf -v "${p}INPUT" %s text ;; esac
+  # Ergo has no vision encoder at all (no --language-model-only to read): text only, unless the
+  # vision bridge describes its images.
+  case ${!model} in *ergo*) [ -n "${VISION_FICHE:-}" ] || printf -v "${p}INPUT" %s text ;; esac
 }
 
 slow_after() {  # $1 label: minutes of loading after which the wait says it is longer than usual
@@ -343,6 +363,7 @@ label_of() {  # the model's name in the clients
   case $1 in
     *kimi-k3.1*) echo Kimi-K3.1-Pro ;;
     *ergo*) echo Amazon-Ergo ;;
+    *qwen3-vl*) echo Qwen3-VL-32B ;;
     *whisper*) echo Whisper-large-v3-turbo ;;
     *) echo DeepSeek-V4.1-Flash-1017 ;;
   esac
@@ -361,6 +382,7 @@ read_fiches() {
   SUB_MODEL='' SUB_LABEL='' VOICE_MODEL=''
   [ -z "$SUB_FICHE" ] || read_fiche "$SUB_FICHE" SUB_
   [ -z "$VOICE_FICHE" ] || read_fiche "$VOICE_FICHE" VOICE_
+  [ -z "$VISION_FICHE" ] || read_fiche "$VISION_FICHE" VISION_
 }
 
 jobs_of_fiche() {  # "jobid state elapsed left nodes start reason" for each model job of fiche $1
@@ -454,6 +476,7 @@ launch_jobs() {  # $1 jobs of the agent's model, one of the subagents' and one o
   fi
   if [ -n "$SUB_FICHE" ]; then jobs_known "$SUB_FICHE"; [ -n "$JOBS" ] || { check_weights "$SUB_FICHE" "$SUB_WEIGHTS" "$SUB_LABEL"; launch_one "$SUB_FICHE"; }; fi
   if [ -n "$VOICE_FICHE" ]; then jobs_known "$VOICE_FICHE"; [ -n "$JOBS" ] || launch_one "$VOICE_FICHE"; fi
+  if [ -n "$VISION_FICHE" ]; then jobs_known "$VISION_FICHE"; [ -n "$JOBS" ] || launch_one "$VISION_FICHE"; fi
 }
 
 # A ROMEO stop the jobs would reach (share/maint.sh): Slurm would hold them until after it, and
@@ -567,6 +590,36 @@ ensure_fast_gateway() {
     say "fast gateway ${G}running${N} ${D}(port $DSH_ROMEO_FAST_PORT, $DSH_ROMEO_FAST_PROCS processes)${N}"
   else
     say "${Y}fast gateway unavailable${N}, romeollmtool's gateway is used: $(printf '%s' "$out" | tail -1)"
+  fi
+}
+
+# The vision bridge (share/vision): on the login node in front of the gateway, it replaces the images
+# of a request for a model that reads none (Ergo) by the description of the vision model's job, so
+# every client can paste a screenshot. Without it (it cannot start), Ergo stays text only.
+# shellcheck disable=SC2088  # expanded by the shell on ROMEO
+VISION_DIR='~/.dsh-romeo/vision'
+VISION_PATTERN="[b]ridge.py --port $DSH_ROMEO_VISION_PORT "
+VISION_BRIDGE=''
+
+ensure_vision_bridge() {
+  local out upstream=${GATEWAY%/v1}
+  if out=$(rsh "mkdir -p $VISION_DIR" 2>&1) \
+     && out=$(rsh_stdin "cat > $VISION_DIR/bridge.py" <"$ROOT/share/vision/bridge.py" 2>&1) \
+     && out=$(rsh_stdin "cat > $VISION_DIR/start.sh && chmod +x $VISION_DIR/start.sh" <"$ROOT/share/vision/start.sh" 2>&1) \
+     && out=$(rsh "$VISION_DIR/start.sh $(printf '%q ' "$DSH_ROMEO_VISION_PORT" "$upstream" "$VISION_MODEL" "$VISION_LABEL" "$MODEL") 2>&1"); then
+    VISION_BRIDGE=http://localhost:$DSH_ROMEO_VISION_PORT
+    GATEWAY=$VISION_BRIDGE/v1
+  else
+    say "${Y}vision bridge unavailable${N}, $LABEL reads no images: $(printf '%s' "$out" | tail -1)"
+    INPUT=text
+  fi
+}
+
+vision_ready_line() {  # the vision model does not hold dsh up: said ready, or still loading
+  if model_answers "$VISION_MODEL" 2>/dev/null; then
+    say "image reading ${G}ready${N} ${D}($VISION_LABEL describes the images for $LABEL, 1 GPU)${N}"
+  else
+    say "image reading ${Y}loading${N} ${D}($VISION_LABEL, 1 GPU: until it answers, images reach $LABEL as a short note)${N}"
   fi
 }
 
@@ -1348,7 +1401,7 @@ status_row() {  # $1 what, $2 state, $3 its color, $4 detail: aligned columns, c
 cmd_logs() {  # $1: -f to follow. The agent's model job, else any dsh-romeo job (the subagents', Whisper)
   connect
   local f id=''
-  for f in $(printf '%s\n' $FICHES "$FICHE_DEEPSEEK" "$FICHE_KIMI" "$FICHE_ERGO" "$FICHE_VOICE" | awk '!seen[$0]++'); do
+  for f in $(printf '%s\n' $FICHES "$FICHE_DEEPSEEK" "$FICHE_KIMI" "$FICHE_ERGO" "$FICHE_VOICE" "$FICHE_VISION" | awk '!seen[$0]++'); do
     id=$(jobs_of_fiche "$f" | awk 'NR == 1 { print $1 }') || true
     [ -z "$id" ] || break
   done
@@ -1473,7 +1526,7 @@ cmd_doctor() {  # each check on one row; exit 1 if one fails. Starts nothing on 
 }
 
 cmd_completion() {  # $1: bash or zsh. Options, then the values of --models, --voice and --completion.
-  local words="--models --voice --web --no-open --open --launch --desktop --claude-desktop --run --serve --env --status --estimate --history --usage --clean --top --switch --stop --setup --logs --doctor --update --completion --version --help"
+  local words="--models --voice --vision --web --no-open --open --launch --desktop --claude-desktop --run --serve --env --status --estimate --history --usage --clean --top --switch --stop --setup --logs --doctor --update --completion --version --help"
   case ${1:-} in
     bash | zsh) ;;
     *) die "--completion takes bash or zsh" 'eval "$(dsh-romeo --completion zsh)"   # in ~/.zshrc' ;;
@@ -1485,6 +1538,7 @@ _dsh_romeo() {
   case \$prev in
     --models) COMPREPLY=(\$(compgen -W "deepseek kimi ergo kimi+deepseek ergo+deepseek" -- "\$cur")); return ;;
     --voice | --web) COMPREPLY=(\$(compgen -W "on off" -- "\$cur")); return ;;
+    --vision) COMPREPLY=(\$(compgen -W "auto off" -- "\$cur")); return ;;
     --completion) COMPREPLY=(\$(compgen -W "bash zsh" -- "\$cur")); return ;;
     --logs) COMPREPLY=(\$(compgen -W "-f" -- "\$cur")); return ;;
     --run) COMPREPLY=(\$(compgen -c -- "\$cur")); return ;;
@@ -1671,7 +1725,7 @@ maint_lines() { rsh_stdin "bash -s" <"$ROOT/share/maint.sh" 2>/dev/null || true;
 # The model jobs of the last $1 days (share/history.sh): the fiches of every dsh-romeo model.
 history_lines() {
   local f all
-  all=$(printf '%s\n' $FICHES "$FICHE_DEEPSEEK" "$FICHE_KIMI" "$FICHE_ERGO" "$FICHE_VOICE" | awk '!seen[$0]++' | tr '\n' ' ')
+  all=$(printf '%s\n' $FICHES "$FICHE_DEEPSEEK" "$FICHE_KIMI" "$FICHE_ERGO" "$FICHE_VOICE" "$FICHE_VISION" | awk '!seen[$0]++' | tr '\n' ' ')
   # shellcheck disable=SC2086  # the fiches, one argument each
   rsh_stdin "bash -s -- $1 $all" <"$ROOT/share/history.sh"
 }
@@ -2053,7 +2107,7 @@ cmd_top() {
 cmd_stop() {  # the jobs of every dsh-romeo model, also those of a choice of models made earlier
   connect
   local jobs id f stopped=0 unknown=''
-  for f in $(printf '%s\n' $FICHES "$FICHE_DEEPSEEK" "$FICHE_KIMI" "$FICHE_ERGO" "$FICHE_VOICE" | awk '!seen[$0]++'); do
+  for f in $(printf '%s\n' $FICHES "$FICHE_DEEPSEEK" "$FICHE_KIMI" "$FICHE_ERGO" "$FICHE_VOICE" "$FICHE_VISION" | awk '!seen[$0]++'); do
     if ! jobs=$(jobs_of_fiche "$f"); then
       say "${Y}cannot list the jobs of $f${N}: squeue did not answer"
       unknown="$unknown $f"
@@ -2072,6 +2126,7 @@ cmd_stop() {  # the jobs of every dsh-romeo model, also those of a choice of mod
   if [ "$DSH_ROMEO_GATEWAY" = fast ]; then
     rsh "pkill -u \$USER -f '$FAST_PATTERN'" && say "fast gateway stopped"
   fi
+  rsh "pkill -u \$USER -f '$VISION_PATTERN'" && say "vision bridge stopped"
   rsh "[ ! -d ~/.dsh-romeo ] || echo stopped > ~/.dsh-romeo/watch.gen" 2>/dev/null || true  # the watcher ends
   disconnect
   stop_voice_watch
@@ -2175,6 +2230,7 @@ prepare() {  # $1: jobs to launch first. Then the models answer, the tunnel is o
   [ -n "$ROMEO_LLM_KEY" ] || die "cannot read the gateway key" "ssh $HOST $ROMEOLLMTOOL gateway show-key"
   [ "$launch" -eq 0 ] || launch_jobs "$launch"
   [ "$DSH_ROMEO_GATEWAY" = fast ] && ensure_fast_gateway
+  [ -z "$VISION_FICHE" ] || ensure_vision_bridge
   open_tunnel
   if ! models_answer; then
     check_jobs "no model job on ROMEO" "dsh-romeo${SUB_FICHE:+ --models $DSH_ROMEO_MODELS} --launch"
@@ -2183,13 +2239,15 @@ prepare() {  # $1: jobs to launch first. Then the models answer, the tunnel is o
     wait_for_model
   fi
   say "$LABEL ${G}ready${N} ${D}($MODEL)${N}"
-  note "gateway  $GATEWAY  (on ROMEO; its key: dsh-romeo --env)"
+  if [ -n "$VISION_BRIDGE" ]; then note "gateway  $GATEWAY  (the vision bridge on ROMEO, then the gateway; its key: dsh-romeo --env)"
+  else note "gateway  $GATEWAY  (on ROMEO; its key: dsh-romeo --env)"; fi
   note "local    http://127.0.0.1:$PORT/v1  (the tunnel to it, what dsh uses)"
   [ -z "$SUB_MODEL" ] || say "$SUB_LABEL ${G}ready${N} for the subagents ${D}($SUB_MODEL)${N}"
   time_left_warning
   start_watch
   write_status
   if [ -n "$VOICE_MODEL" ]; then open_voice_tunnel; else voice_off; fi
+  [ -z "$VISION_BRIDGE" ] || vision_ready_line
   ensure_web
   [ -z "$WEB_READY" ] || say "web search ${G}ready${N} ${D}(RustXNG on the ROMEO login node, over this SSH connection)${N}"
   local over
@@ -2410,6 +2468,10 @@ main() {
       --voice)
         [ $# -ge 2 ] || die "--voice takes on or off" "dsh-romeo --voice on --launch"
         remember DSH_ROMEO_VOICE "$2" "$VOICE_FILE"
+        shift 2 ;;
+      --vision)
+        [ $# -ge 2 ] || die "--vision takes auto or off" "dsh-romeo --vision off"
+        remember DSH_ROMEO_VISION "$2" "$VISION_FILE"
         shift 2 ;;
       --web)
         [ $# -ge 2 ] || die "--web takes on or off" "dsh-romeo --web on"

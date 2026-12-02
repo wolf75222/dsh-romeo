@@ -542,6 +542,25 @@ check "ergo overlay: its served model" grep -q "model: dsh-ergo-1m" "$overlay"
 check "ergo overlay: its name" grep -q "name: Amazon-Ergo (ROMEO)" "$overlay"
 check "ergo overlay: text only (no vision encoder)" bash -c "grep -A5 'id: dsh-ergo-1m' '$overlay' | grep -q 'input: \\[ text \\]'"
 check "ergo overlay: its 128K output" bash -c "grep -A5 'id: dsh-ergo-1m' '$overlay' | grep -q 'maxTokens: 131072'"
+check "ergo: a vision job beside it (--vision auto)" grep -q " dsh-vision-qwen3-vl-32b " "$FAKE_ROMEO_STATE/jobs"
+check "ergo: the vision bridge copied to ROMEO" test -x "$FAKE_ROMEO_HOME/.dsh-romeo/vision/start.sh"
+check "ergo: no bridge here, said, Ergo stays text only" has "vision bridge unavailable.*Amazon-Ergo reads no images"
+check "ergo: dsh still starts without the bridge" grep -q "args: .*--patch" "$FAKE_ROMEO_STATE/dsh-call"
+run --models ergo --status
+check "--status: the vision job listed" has "Qwen3-VL-32B"
+run --models ergo --stop
+check "--stop: the vision job too" bash -c "! grep -q vision '$FAKE_ROMEO_STATE/jobs'"
+run --models ergo --vision off --launch
+check "--vision off: no vision job" bash -c "! grep -q vision '$FAKE_ROMEO_STATE/jobs'"
+check "--vision off: remembered" grep -qx off "$DSH_ROMEO_CONFIG_DIR/vision"
+run --models ergo --vision auto --stop
+run --models deepseek --launch
+check "--vision auto with DeepSeek (reads images): no vision job" bash -c "! grep -q vision '$FAKE_ROMEO_STATE/jobs'"
+run --models deepseek --stop
+run --vision maybe --status
+check "--vision: a bad value refused" has "vision: auto or off, not 'maybe'"
+run --vision auto --status
+run --models ergo --launch
 run --models ergo --stop
 run --models ergo --launch 4
 check "ergo: at most three jobs (16 GPUs each)" has "three jobs at most fit in ROMEO's 60-GPU limit"
@@ -921,6 +940,8 @@ for f in "$ROOT/bin/dsh-romeo" "$ROOT/install.sh" "$ROOT/share/rustxng-install.s
   out=$(bash -n "$f" 2>&1); check "syntax: $(basename "$f")" test -z "$out"
 done
 out=$(node --check "$ROOT/share/usage-cost.mjs" 2>&1); check "syntax: usage-cost.mjs" test -z "$out"
+out=$(python3 -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" "$ROOT/share/vision/bridge.py" 2>&1); check "syntax: vision/bridge.py" test -z "$out"
+out=$(bash -n "$ROOT/share/vision/start.sh" 2>&1); check "syntax: vision/start.sh" test -z "$out"
 # ---------------------------------------------------------------- planning and running the jobs
 DS=dsh-deepseek-v4.1-flash-1017-1m
 export DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off   # whatever earlier tests remembered

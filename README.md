@@ -35,12 +35,12 @@ Then run `dsh-romeo --launch` (in a new terminal if `install.sh` said `~/.local/
 Options go before the command and are remembered for the next runs:
 
 - `--models kimi`: Kimi-K3.1-Pro instead of DeepSeek (32 GH200; its weights are open to project r260105 only). `--models kimi+deepseek`: Kimi for the agent, DeepSeek for its subagents.
-- `--models ergo`: Amazon Ergo, Amazon's 1.1T open-weights coding model (16 GH200, text only; project r260105 only). `--models ergo+deepseek`: Ergo for the agent, DeepSeek for its subagents.
+- `--models ergo`: Amazon Ergo, Amazon's 1.1T open-weights coding model (16 GH200; project r260105 only). It reads no images: Qwen3-VL-32B (1 GPU) describes them for it, for every client (`--vision off`: none). `--models ergo+deepseek`: Ergo for the agent, DeepSeek for its subagents.
 - `--voice on`: dsh's microphone button, transcribed by Whisper on ROMEO.
 - `--web on`: web search in dsh, through RustXNG on the ROMEO login node (nothing to install on your computer).
 - `--no-open`: dsh's Web UI without opening a browser (the URL is still printed; `--open` opens it again).
 
-DeepSeek and Kimi read images: paste a screenshot or attach a picture in dsh, nothing to turn on (Ergo reads text only).
+All models take images: paste a screenshot or attach a picture in dsh, nothing to turn on (Ergo's are described by Qwen3-VL).
 
 Other clients: `--desktop` (the [DeepSeek Harness desktop app](https://github.com/deepseek-ai/deepseek-harness/releases) on macOS; on Linux, [dsh-desktop](https://github.com/gnoooo/dsh-linux-app), a separate install that opens and returns), `headless "a task"` (for scripts), `--run opencode` (or `codex`, `claude`, `aider`...), `--serve` (only the endpoint, for an editor), `--claude-desktop` (the settings for Claude Desktop's third-party inference: its Code tab on the ROMEO model). `dsh-romeo --help` lists everything; [Usage](docs/usage.md) explains each command.
 
