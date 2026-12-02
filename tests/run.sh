@@ -23,6 +23,7 @@ unset DSH_ROMEO_FICHE DSH_ROMEO_SEARXNG_URL DSH_ROMEO_EFFORT DSH_ROMEO_TIME
 export DSH_ROMEO_IDLE_STOP=off DSH_ROMEO_RELAY=off DSH_ROMEO_WATCH_SECONDS=1 DSH_ROMEO_TOP_SECONDS=1
 # Never the real Claude Desktop or Claude Code configs.
 export DSH_ROMEO_CLAUDE_DESKTOP_CONFIG=$T/claude-desktop-unused.json DSH_ROMEO_CLAUDE_BIN='' DSH_ROMEO_CLAUDE_MCP=no
+export DSH_ROMEO_CODEX_HOME=$T/codex-home   # never the real ~/.codex
 mkdir -p "$FAKE_ROMEO_STATE" "$FAKE_ROMEO_HOME"
 
 python3 "$FAKE/gateway.py" "$PORT" &
@@ -522,6 +523,21 @@ check "--claude-desktop ergo+deepseek: DeepSeek as the small model" has "Small/f
 DSH_ROMEO_MODELS=ergo+deepseek run --stop
 run --claude-desktop --serve
 check "--claude-desktop --serve: refused" has "do not combine"
+# --codex-profile: Codex profile files beside Codex's own config, the key fetched by Codex itself.
+mkdir -p "$DSH_ROMEO_CODEX_HOME"; echo 'model = "gpt-own"' >"$DSH_ROMEO_CODEX_HOME/config.toml"
+DSH_ROMEO_MODELS=ergo+deepseek run --codex-profile --launch
+cp_ergo=$DSH_ROMEO_CODEX_HOME/romeo-ergo.config.toml
+check "--codex-profile: Ergo's profile written" grep -q '^model = "dsh-ergo-1m"' "$cp_ergo"
+check "--codex-profile: DeepSeek's too" grep -q '^model = "dsh-deepseek-v4.1-flash-1017-1m"' "$DSH_ROMEO_CODEX_HOME/romeo-deepseek.config.toml"
+check "--codex-profile: the real window" grep -q '^model_context_window = 1048576' "$cp_ergo"
+check "--codex-profile: through the tunnel, Responses API" bash -c "grep -q 'base_url = \"http://127.0.0.1:$PORT/v1\"' '$cp_ergo' && grep -q 'wire_api = \"responses\"' '$cp_ergo'"
+check "--codex-profile: the key fetched by Codex, never written" bash -c "grep -q 'gateway show-key' '$cp_ergo' && ! grep -q test-key '$cp_ergo'"
+check "--codex-profile: Codex's own config untouched" grep -qx 'model = "gpt-own"' "$DSH_ROMEO_CODEX_HOME/config.toml"
+check "--codex-profile: how to use it" has "codex -p romeo-ergo"
+echo 'model = "someone else"' >"$cp_ergo"
+DSH_ROMEO_MODELS=ergo run --codex-profile
+check "--codex-profile: a file not written by dsh-romeo is left alone" grep -qx 'model = "someone else"' "$cp_ergo"
+DSH_ROMEO_MODELS=ergo+deepseek run --stop
 
 run --models kimi --launch
 check "kimi: job of its fiche" grep -q "dsh-kimi-k3.1-pro-1m" "$FAKE_ROMEO_STATE/jobs"

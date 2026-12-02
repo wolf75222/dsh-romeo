@@ -14,6 +14,10 @@ The gateway forwards every `/v1/...` request to vLLM, which speaks three APIs: O
 
 Arguments after the command are the client's own: `dsh-romeo --run codex exec "fix the tests"`, `dsh-romeo --run claude -p "..."`. None of these clients' own settings are modified, and the gateway's key is never written to disk (with voice on, only the Whisper job's own key is, in `~/.config/dsh-romeo/whisper.key`, readable by you only).
 
+## Codex profiles (the CLI and the Codex app)
+
+`dsh-romeo --codex-profile` (with `--launch` if no job runs) writes one Codex profile per model: `~/.codex/romeo-ergo.config.toml` (and `romeo-deepseek`, `romeo-kimi` for the others), Codex's own profile files. Your `config.toml` and default model are not touched: `codex` stays on your model, `codex -p romeo-ergo` runs on Ergo (1M window), and the Codex app can use the profile where it offers profiles. The profile's provider asks ROMEO for the gateway's key itself when Codex starts (its `auth` command, over SSH), so no key is written and a new key is picked up by itself. It needs dsh-romeo's tunnel: run `dsh-romeo --serve` first (after a sleep too). A profile file that dsh-romeo did not write is left alone. Codex logs that it cannot read ROMEO's model list (`failed to decode models response`): it does not need it.
+
 ## Claude Desktop
 
 Claude Desktop's third-party inference is app-wide: once it is on, the app's chats and its Code tab all run on the ROMEO model, and Anthropic's models (Opus...) are gone from the app until you switch back (the app keeps each mode in its own data folder, `Claude` and `Claude-3p`). To keep Anthropic's models in the app and work with a ROMEO model beside them, use `dsh-romeo --run claude`: Claude Code in a terminal, on the full 1M context, with web search (`romeo-web`) and the app untouched.
