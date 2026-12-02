@@ -147,6 +147,7 @@ On your computer instead, with Docker:
 | `DSH_ROMEO_VOICE_PORT` | `11319` | local port of the tunnel to the Whisper job |
 | `DSH_ROMEO_VISION` | `auto` | `auto`: a model that reads no images (Ergo) gets them described by Qwen3-VL-32B on ROMEO; `off`. The last `--vision` wins over the config file |
 | `DSH_ROMEO_VISION_PORT` | `11321` | port of the vision bridge on the login node |
+| `DSH_ROMEO_CLAUDE_MCP` | `ask` | `--claude-desktop --web on`: add the `romeo-web` MCP server (web search) to Claude Desktop's and Claude Code's configs: `ask` (in a terminal), `yes`, `no` |
 | `DSH_ROMEO_FICHE` | empty | a `romeollmtool` fiche of your own for the agent's model, e.g. `deepseek-v4.1-flash-vllm`, ROMEO's validated one (1 node, 262K context, longer to load) |
 | `DSH_ROMEO_TIME` | `08:00:00` | duration of a model job (24 h at most) |
 | `DSH_ROMEO_EFFORT` | `max` | default reasoning effort: `off`, `low`, `high`, `max` |

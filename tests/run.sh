@@ -21,6 +21,8 @@ export ROMEOLLMTOOL_PYTHON=$T/no-such-python
 unset DSH_ROMEO_FICHE DSH_ROMEO_SEARXNG_URL DSH_ROMEO_EFFORT DSH_ROMEO_TIME
 # The watcher (share/watch.sh) is tested on its own below: the starts of the other tests run none.
 export DSH_ROMEO_IDLE_STOP=off DSH_ROMEO_RELAY=off DSH_ROMEO_WATCH_SECONDS=1 DSH_ROMEO_TOP_SECONDS=1
+# Never the real Claude Desktop or Claude Code configs.
+export DSH_ROMEO_CLAUDE_DESKTOP_CONFIG=$T/claude-desktop-unused.json DSH_ROMEO_CLAUDE_BIN='' DSH_ROMEO_CLAUDE_MCP=no
 mkdir -p "$FAKE_ROMEO_STATE" "$FAKE_ROMEO_HOME"
 
 python3 "$FAKE/gateway.py" "$PORT" &
@@ -905,6 +907,24 @@ check "--web on: the binary is on ROMEO" test -x "$FAKE_ROMEO_HOME/.dsh-romeo/ru
 check "--web on: ready" has "web search ready"
 check "--web on: the overlay selects it" grep -q "searchProvider: dsh-romeo-rustxng" "$overlay"
 check "--web on: over the shared SSH connection" grep -q "socket: '$DSH_ROMEO_SOCKET'" "$overlay"
+# --claude-desktop with --web on: the romeo-web MCP server in Claude Desktop's config and Claude Code's
+# (a fake claude records its call; the real configs are never touched).
+cd_conf=$T/claude-desktop/claude_desktop_config.json
+mkdir -p "$(dirname "$cd_conf")"; printf '{"preferences": {"keep": true}}\n' >"$cd_conf"
+printf '#!/bin/sh\necho "$*" >>"%s"\n[ "$2" = get ] && exit 1\nexit 0\n' "$T/claude-calls" >"$T/fake-claude"; chmod +x "$T/fake-claude"
+export DSH_ROMEO_CLAUDE_DESKTOP_CONFIG=$cd_conf DSH_ROMEO_CLAUDE_BIN=$T/fake-claude
+DSH_ROMEO_CLAUDE_MCP=ask DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off run --web on --claude-desktop --launch </dev/null
+check "--claude-desktop --web on: no terminal, nothing written" bash -c "! grep -q romeo-web '$cd_conf'"
+check "--claude-desktop --web on: says how to add it" has "run dsh-romeo --claude-desktop in a terminal to add it"
+DSH_ROMEO_CLAUDE_MCP=yes DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off run --web on --claude-desktop --launch
+check "--claude-desktop --web on: romeo-web in Claude Desktop's config" node -e 'const d=require(process.argv[1]); process.exit(d.mcpServers["romeo-web"].args.at(-1).endsWith("rustxng-v0.28.0-x86_64-unknown-linux-musl mcp") && d.preferences.keep ? 0 : 1)' "$cd_conf"
+check "--claude-desktop --web on: the config copied before" test -f "$cd_conf.before-dsh-romeo"
+check "--claude-desktop --web on: over this SSH connection's socket" node -e 'const d=require(process.argv[1]); process.exit(d.mcpServers["romeo-web"].args.includes(process.argv[2]) ? 0 : 1)' "$cd_conf" "$DSH_ROMEO_SOCKET"
+check "--claude-desktop --web on: added to Claude Code, user scope" grep -q "^mcp add --scope user romeo-web -- .*ssh .* mcp" "$T/claude-calls"
+check "--claude-desktop --web on: said in the settings" has "Web search           the MCP server romeo-web"
+DSH_ROMEO_CLAUDE_MCP=no DSH_ROMEO_VOICE=off DSH_ROMEO_WEB=off run --claude-desktop --launch
+check "--claude-desktop --web off: no web search line" lacks "Web search           the MCP server"
+export DSH_ROMEO_CLAUDE_DESKTOP_CONFIG=$T/claude-desktop-unused.json DSH_ROMEO_CLAUDE_BIN=''
 check "--web on: dsh still starts" grep -q "args: headless --patch .* web" "$FAKE_ROMEO_STATE/dsh-call"
 DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off run headless "web again"
 check "--web remembered, not installed twice" bash -c 'grep -q "web search ready" <<<"$1" && ! grep -q "installed on ROMEO" <<<"$1"' _ "$out"

@@ -1393,10 +1393,62 @@ Enable Developer Mode, then Developer > Configure Third-Party Inference:
   API key              $key
   Model                ${VISION_BRIDGE:+claude-}$MODEL${SUB_MODEL:+
   Small/fast model     ${VISION_BRIDGE:+claude-}$SUB_MODEL}
-Apply, then restart the app. The tunnel stays open until dsh-romeo --stop; after this computer
+${CLAUDE_WEB:+  Web search           the MCP server romeo-web (RustXNG on ROMEO: search, read_page)
+}Apply, then restart the app. The tunnel stays open until dsh-romeo --stop; after this computer
 sleeps, or when ROMEO's gateway restarted (its key changes), run dsh-romeo --claude-desktop again.
 In a terminal, dsh-romeo --run claude starts Claude Code on the same model without any setting.
 TEXT
+}
+
+# --claude-desktop with web search on: the "romeo-web" MCP server in Claude Desktop's config and in
+# Claude Code's (user scope), so their models get RustXNG's search and read_page tools. It runs
+# `rustxng mcp` on ROMEO over SSH (this connection's socket when it is open, else a new batch login):
+# the queries leave from ROMEO, nothing listens on a port. Asked first (DSH_ROMEO_CLAUDE_MCP=ask, or
+# yes, no); nothing is written without a terminal to ask in. The config is copied once before.
+CLAUDE_WEB=''
+claude_web_mcp() {
+  [ -n "$WEB_READY" ] || return 0
+  local conf=${DSH_ROMEO_CLAUDE_DESKTOP_CONFIG:-} ssh_bin state claude_bin=${DSH_ROMEO_CLAUDE_BIN-$(command -v claude || true)}
+  local code_state=none answer out
+  if [ -z "$conf" ]; then
+    case $(uname) in
+      Darwin) conf="$HOME/Library/Application Support/Claude/claude_desktop_config.json" ;;
+      *) conf="${XDG_CONFIG_HOME:-$HOME/.config}/Claude/claude_desktop_config.json" ;;
+    esac
+  fi
+  command -v node >/dev/null 2>&1 || { say "${Y}no web search in Claude Desktop${N}: Node.js edits its config"; return 0; }
+  ssh_bin=$(command -v ssh)
+  local args=(-o BatchMode=yes -o ControlMaster=no -o ServerAliveInterval=30 -S "$CTL" "$HOST" "$RUSTXNG_BIN mcp")
+  state=$(node "$ROOT/share/claude-mcp.mjs" check "$conf" romeo-web "$ssh_bin" "${args[@]}" 2>&1) \
+    || { say "${Y}no web search in Claude Desktop${N}: $state"; return 0; }
+  if [ -n "$claude_bin" ]; then
+    if "$claude_bin" mcp get romeo-web 2>/dev/null | grep -qF -- "$RUSTXNG_BIN mcp"; then code_state=same; else code_state=missing; fi
+  fi
+  if [ "$state" = same ] && [ "$code_state" != missing ]; then CLAUDE_WEB=1; return 0; fi
+  case ${DSH_ROMEO_CLAUDE_MCP:-ask} in
+    no) return 0 ;;
+    yes) answer=y ;;
+    *)
+      if ! [ -t 0 ] || ! [ -t 2 ]; then
+        note "web search for Claude Desktop: run dsh-romeo --claude-desktop in a terminal to add it (it asks first)"
+        return 0
+      fi
+      printf '%s' "${B}dsh-romeo${N} add web search (MCP server romeo-web: RustXNG on ROMEO over SSH) to the configs of Claude Desktop${claude_bin:+ and Claude Code}? [y/N] " >&2
+      read -r answer || answer=n ;;
+  esac
+  case $answer in y | Y | yes | o | O | oui) ;; *) note "no web search in Claude Desktop (asked again next time; DSH_ROMEO_CLAUDE_MCP=no: never)"; return 0 ;; esac
+  out=$(node "$ROOT/share/claude-mcp.mjs" write "$conf" romeo-web "$ssh_bin" "${args[@]}" 2>&1) \
+    || { say "${Y}Claude Desktop's config not changed${N}: $out"; return 0; }
+  [ "$out" = same ] || say "web search ${G}$out${N} in Claude Desktop ${D}($conf; the file before: .before-dsh-romeo)${N}"
+  if [ "$code_state" = missing ]; then
+    "$claude_bin" mcp remove --scope user romeo-web >/dev/null 2>&1 || true
+    if "$claude_bin" mcp add --scope user romeo-web -- "$ssh_bin" "${args[@]}" >/dev/null 2>&1; then
+      say "web search ${G}added${N} to Claude Code ${D}(user scope: its Code tab too)${N}"
+    else
+      say "${Y}Claude Code: romeo-web not added${N} ${D}(claude mcp add failed)${N}"
+    fi
+  fi
+  CLAUDE_WEB=1
 }
 
 print_serve() {
@@ -2526,7 +2578,7 @@ main() {
     case $cmd in
       --serve) print_serve >&3 ;;
       --env) print_env >&3 ;;
-      --claude-desktop) export_endpoint; print_claude_desktop 3 >&3 ;;
+      --claude-desktop) export_endpoint; claude_web_mcp; print_claude_desktop 3 >&3 ;;
       --desktop) run_desktop ;;
       --switch) cmd_switch ;;
     esac
