@@ -20,6 +20,8 @@ Arguments after the command are the client's own: `dsh-romeo --run codex exec "f
 
 The Codex app (in ChatGPT) reads no profile file: it takes the providers of `config.toml`. So `--codex-profile` also offers (asks first, in a terminal; `DSH_ROMEO_CODEX_CONFIG=yes` or `no`) to add the `romeo` provider to `~/.codex/config.toml`, between `# >>> dsh-romeo` markers, rewritten each time; the current provider and model stay, and the file is copied once to `config.toml.before-dsh-romeo`. The app's code has a Settings > Provider & Gateway screen that lists those providers and sets one as current; not every account shows it yet (a Free ChatGPT account on 2026-12-02 did not).
 
+Without that screen, `dsh-romeo --models ergo --codex-app on` switches the app itself: config.toml's current `model_provider` and `model` become `romeo` and `dsh-ergo-1m` (the provider is added first; the earlier values are kept in `~/.config/dsh-romeo/codex-app.previous`), then restart the app. The whole app follows, as with Claude Desktop, and the Codex CLI too when it has no `-p`. `dsh-romeo --codex-app off` puts your own provider and model back (it needs no ROMEO, no job); restart the app again. Like any client, it needs the tunnel and a running model job.
+
 ## Claude Desktop
 
 Claude Desktop's third-party inference is app-wide: once it is on, the app's chats and its Code tab all run on the ROMEO model, and Anthropic's models (Opus...) are gone from the app until you switch back (the app keeps each mode in its own data folder, `Claude` and `Claude-3p`). To keep Anthropic's models in the app and work with a ROMEO model beside them, use `dsh-romeo --run claude`: Claude Code in a terminal, on the full 1M context, with web search (`romeo-web`) and the app untouched.

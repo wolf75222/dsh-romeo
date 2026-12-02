@@ -542,6 +542,26 @@ check "--codex-profile: config.toml copied before" test -f "$DSH_ROMEO_CODEX_HOM
 DSH_ROMEO_CODEX_CONFIG=yes DSH_ROMEO_MODELS=ergo run --codex-profile
 check "--codex-profile again: one block" test "$(grep -c '^\[model_providers.romeo\]$' "$DSH_ROMEO_CODEX_HOME/config.toml")" = 1
 check "--codex-profile: the app's way in, said" has "Provider & Gateway"
+# --codex-app on|off: the Codex app's current provider and model, and back.
+printf 'model = "gpt-own"\nmodel_reasoning_effort = "xhigh"\n\n[plugins."x@y"]\nenabled = true\n' >"$DSH_ROMEO_CODEX_HOME/config.toml"
+cp "$DSH_ROMEO_CODEX_HOME/config.toml" "$T/codex-orig.toml"
+DSH_ROMEO_MODELS=ergo run --codex-app on
+cfg=$DSH_ROMEO_CODEX_HOME/config.toml
+top() { awk '/^\[/ { exit } { print }' "$cfg"; }
+check "--codex-app on: provider romeo, top level" bash -c "awk '/^\\[/ { exit } { print }' '$cfg' | grep -qx 'model_provider = \"romeo\"'"
+check "--codex-app on: Ergo as the model" bash -c "awk '/^\\[/ { exit } { print }' '$cfg' | grep -qx 'model = \"dsh-ergo-1m\"'"
+check "--codex-app on: the other settings kept" bash -c "grep -qx 'model_reasoning_effort = \"xhigh\"' '$cfg' && grep -q '^\\[plugins.\"x@y\"\\]' '$cfg'"
+check "--codex-app on: says to restart and how to go back" has "dsh-romeo --codex-app off"
+DSH_ROMEO_MODELS=ergo run --codex-app on
+check "--codex-app on twice: the first provider still kept" grep -q 'gpt-own' "$DSH_ROMEO_CONFIG_DIR/codex-app.previous"
+run --codex-app off
+check "--codex-app off: back on the model of before" bash -c "awk '/^\\[/ { exit } { print }' '$cfg' | grep -qx 'model = \"gpt-own\"'"
+check "--codex-app off: no romeo provider left current" bash -c "! grep -q '^model_provider' '$cfg'"
+check "--codex-app off: the file as before, the provider block aside" bash -c "diff <(grep -v -e '^# ' -e '^\\[model_providers.romeo' -e '^name = ' -e '^base_url' -e '^wire_api' -e '^command' -e '^args' -e '^timeout_ms' -e '^\$' '$cfg') <(grep -v '^\$' '$T/codex-orig.toml')"
+run --codex-app off
+check "--codex-app off again: nothing to do" has "not on ROMEO"
+run --codex-app maybe
+check "--codex-app: on or off" has "--codex-app takes on or off"
 echo 'model = "someone else"' >"$cp_ergo"
 DSH_ROMEO_MODELS=ergo run --codex-profile
 check "--codex-profile: a file not written by dsh-romeo is left alone" grep -qx 'model = "someone else"' "$cp_ergo"

@@ -4,6 +4,7 @@
 
 ## 2026-12-02
 
+- `--codex-app on|off`: the Codex app (in ChatGPT) on the ROMEO model and back. `on` sets config.toml's current provider and model to `romeo` and the agent's model, keeping the earlier ones; `off` puts them back, with no ROMEO needed. The rest of config.toml is left as it was.
 - `--codex-profile` also offers (asks first) to add the `romeo` provider to `~/.codex/config.toml` between dsh-romeo's markers, for the Codex app, which reads no profile file; the current provider and model stay.
 - `--codex-profile`: Codex profiles on the ROMEO models (`~/.codex/romeo-ergo.config.toml`, Codex's profile files), beside your own Codex settings, which stay as they are: `codex -p romeo-ergo`. Codex fetches the gateway's key from ROMEO itself (the provider's auth command), so none is written. Checked with Codex 0.170 on Ergo.
 - `--run opencode`: a model that takes images (Ergo through the vision bridge too) is declared so (`attachment`, `modalities`): opencode offers pasting a screenshot. `--run codex`: `model_context_window` from the fiche (1M), Codex took the ROMEO models for smaller ones. Both checked on Ergo.
