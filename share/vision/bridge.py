@@ -6,8 +6,12 @@ unchanged, streams included. So any client (dsh, Claude Code, Claude Desktop, op
 paste a screenshot to Ergo. The bridge holds no key: the client's own goes to the gateway, for the
 model's request and for the vision model's.
 
+Each model also answers to "claude-" + its name (claude-dsh-ergo-1m), listed in /v1/models: Claude
+Desktop's third-party inference only offers models whose name looks like Claude's.
+
     python3 bridge.py --port 11321 --upstream http://localhost:11318 \
         --text-only dsh-ergo-1m --vision-model dsh-vision-qwen3-vl-32b
+    (--vision-model -: no vision model, only the claude- names)
 
 OpenAI Chat Completions (image_url), OpenAI Responses (input_image) and Anthropic Messages (image,
 tool results included). Descriptions are cached by image, so the history's images are described
@@ -43,10 +47,11 @@ log = logging.getLogger("vision-bridge")
 
 
 class Bridge:
-    def __init__(self, upstream, text_only, vision_model, label, cache_size=512, timeout=180.0):
+    def __init__(self, upstream, text_only, vision_model, label, cache_size=512, timeout=180.0, alias="claude-"):
         self.upstream = upstream.rstrip("/")
-        self.text_only = set(text_only)
-        self.vision_model = vision_model
+        self.vision_model = vision_model if vision_model not in ("", "-") else ""
+        self.text_only = set(text_only) if self.vision_model else set()
+        self.alias = alias
         self.label = label
         self.cache = collections.OrderedDict()
         self.cache_size = cache_size
@@ -173,11 +178,18 @@ class Bridge:
         query = ("?" + request.url.query) if request.url.query else ""
         headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
         raw = await request.body()
-        if request.method == "POST" and path.rstrip("/").endswith(("/chat/completions", "/messages", "/responses")):
+        if request.method == "GET" and path.rstrip("/").endswith("/models") and self.alias:
+            return await self.models(path + query, headers)
+        if request.method == "POST" and path.rstrip("/").endswith(("/chat/completions", "/messages", "/responses",
+                                                                    "/count_tokens", "/completions")):
             try:
                 body = json.loads(raw)
             except ValueError:
                 body = None
+            model = body.get("model") if isinstance(body, dict) else None
+            if self.alias and isinstance(model, str) and model.startswith(self.alias):
+                body["model"] = model[len(self.alias):]  # claude-dsh-ergo-1m: dsh-ergo-1m
+                raw = json.dumps(body).encode()
             if isinstance(body, dict) and body.get("model") in self.text_only:
                 auth = request.headers.get("authorization") or ("Bearer " + request.headers.get("x-api-key", ""))
                 n = await self.rewrite(body, auth)
@@ -197,6 +209,24 @@ class Bridge:
 
         return StreamingResponse(body_iter(), status_code=resp.status_code, headers=out_headers)
 
+    async def models(self, path, headers):
+        """The gateway's model list, each model also under its claude- name."""
+        r = await self.client.get(self.upstream + path, headers=headers)
+        try:
+            listing = r.json()
+            data = listing["data"]
+            names = {m.get("id") for m in data}
+            for m in list(data):
+                name = m.get("id")
+                if isinstance(name, str) and not name.startswith(self.alias) and self.alias + name not in names:
+                    alias = dict(m, id=self.alias + name)
+                    if "display_name" in alias:
+                        alias["display_name"] = self.alias + name
+                    data.append(alias)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return Response(r.content, status_code=r.status_code, media_type=r.headers.get("content-type"))
+        return JSONResponse(listing, status_code=r.status_code)
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -204,7 +234,7 @@ def main():
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--upstream", required=True, help="the gateway, e.g. http://localhost:11318")
     ap.add_argument("--text-only", action="append", default=[], help="a served model that reads no images")
-    ap.add_argument("--vision-model", required=True)
+    ap.add_argument("--vision-model", default="-", help="the vision model's served name; -: none")
     ap.add_argument("--label", default="a vision model")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -213,7 +243,7 @@ def main():
 
     async def health(_):
         return JSONResponse({"bridge": "dsh-romeo vision", "upstream": bridge.upstream,
-                             "text_only": sorted(bridge.text_only), "vision_model": bridge.vision_model,
+                             "text_only": sorted(bridge.text_only), "vision_model": bridge.vision_model or "-",
                              "cached": len(bridge.cache)})
 
     app = Starlette(routes=[Route("/dsh-romeo-vision", health),

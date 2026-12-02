@@ -600,18 +600,36 @@ ensure_fast_gateway() {
 VISION_DIR='~/.dsh-romeo/vision'
 VISION_PATTERN="[b]ridge.py --port $DSH_ROMEO_VISION_PORT "
 VISION_BRIDGE=''
+CLAUDE_DESKTOP=''  # --claude-desktop: the bridge also gives every model a claude- name
+
+# The bridge is needed for a text-only model's images, or for Claude Desktop's model names. One
+# already running in front of the same gateway is kept as the tunnel's target, so a client still
+# using it (Claude Desktop) keeps its claude- names when another dsh-romeo run needs no bridge.
+bridge_needed() { [ -n "$VISION_FICHE$CLAUDE_DESKTOP" ]; }
+
+reuse_vision_bridge() {
+  local up=${GATEWAY%/v1}
+  rsh "curl -s -m 3 http://127.0.0.1:$DSH_ROMEO_VISION_PORT/dsh-romeo-vision" 2>/dev/null </dev/null \
+    | grep -qF "\"upstream\":\"$up\"" || return 0
+  VISION_BRIDGE=http://localhost:$DSH_ROMEO_VISION_PORT
+  GATEWAY=$VISION_BRIDGE/v1
+}
 
 ensure_vision_bridge() {
-  local out upstream=${GATEWAY%/v1}
+  local out upstream=${GATEWAY%/v1} args
+  if [ -n "$VISION_FICHE" ]; then args=$(printf '%q ' "$DSH_ROMEO_VISION_PORT" "$upstream" "$VISION_MODEL" "$VISION_LABEL" "$MODEL")
+  else args=$(printf '%q ' "$DSH_ROMEO_VISION_PORT" "$upstream" - none); fi
   if out=$(rsh "mkdir -p $VISION_DIR" 2>&1) \
      && out=$(rsh_stdin "cat > $VISION_DIR/bridge.py" <"$ROOT/share/vision/bridge.py" 2>&1) \
      && out=$(rsh_stdin "cat > $VISION_DIR/start.sh && chmod +x $VISION_DIR/start.sh" <"$ROOT/share/vision/start.sh" 2>&1) \
-     && out=$(rsh "$VISION_DIR/start.sh $(printf '%q ' "$DSH_ROMEO_VISION_PORT" "$upstream" "$VISION_MODEL" "$VISION_LABEL" "$MODEL") 2>&1"); then
+     && out=$(rsh "$VISION_DIR/start.sh $args 2>&1"); then
     VISION_BRIDGE=http://localhost:$DSH_ROMEO_VISION_PORT
     GATEWAY=$VISION_BRIDGE/v1
-  else
+  elif [ -n "$VISION_FICHE" ]; then
     say "${Y}vision bridge unavailable${N}, $LABEL reads no images: $(printf '%s' "$out" | tail -1)"
     INPUT=text
+  else
+    say "${Y}bridge unavailable${N}, no claude- model names for Claude Desktop: $(printf '%s' "$out" | tail -1)"
   fi
 }
 
@@ -1373,8 +1391,8 @@ Enable Developer Mode, then Developer > Configure Third-Party Inference:
   Gateway base URL     http://127.0.0.1:$PORT
   Credential kind      Static API key
   API key              $key
-  Model                $MODEL${SUB_MODEL:+
-  Small/fast model     $SUB_MODEL}
+  Model                ${VISION_BRIDGE:+claude-}$MODEL${SUB_MODEL:+
+  Small/fast model     ${VISION_BRIDGE:+claude-}$SUB_MODEL}
 Apply, then restart the app. The tunnel stays open until dsh-romeo --stop; after this computer
 sleeps, or when ROMEO's gateway restarted (its key changes), run dsh-romeo --claude-desktop again.
 In a terminal, dsh-romeo --run claude starts Claude Code on the same model without any setting.
@@ -2230,7 +2248,7 @@ prepare() {  # $1: jobs to launch first. Then the models answer, the tunnel is o
   [ -n "$ROMEO_LLM_KEY" ] || die "cannot read the gateway key" "ssh $HOST $ROMEOLLMTOOL gateway show-key"
   [ "$launch" -eq 0 ] || launch_jobs "$launch"
   [ "$DSH_ROMEO_GATEWAY" = fast ] && ensure_fast_gateway
-  [ -z "$VISION_FICHE" ] || ensure_vision_bridge
+  if bridge_needed; then ensure_vision_bridge; else reuse_vision_bridge; fi
   open_tunnel
   if ! models_answer; then
     check_jobs "no model job on ROMEO" "dsh-romeo${SUB_FICHE:+ --models $DSH_ROMEO_MODELS} --launch"
@@ -2239,7 +2257,7 @@ prepare() {  # $1: jobs to launch first. Then the models answer, the tunnel is o
     wait_for_model
   fi
   say "$LABEL ${G}ready${N} ${D}($MODEL)${N}"
-  if [ -n "$VISION_BRIDGE" ]; then note "gateway  $GATEWAY  (the vision bridge on ROMEO, then the gateway; its key: dsh-romeo --env)"
+  if [ -n "$VISION_BRIDGE" ]; then note "gateway  $GATEWAY  (dsh-romeo's bridge on ROMEO, then the gateway; its key: dsh-romeo --env)"
   else note "gateway  $GATEWAY  (on ROMEO; its key: dsh-romeo --env)"; fi
   note "local    http://127.0.0.1:$PORT/v1  (the tunnel to it, what dsh uses)"
   [ -z "$SUB_MODEL" ] || say "$SUB_LABEL ${G}ready${N} for the subagents ${D}($SUB_MODEL)${N}"
@@ -2247,7 +2265,7 @@ prepare() {  # $1: jobs to launch first. Then the models answer, the tunnel is o
   start_watch
   write_status
   if [ -n "$VOICE_MODEL" ]; then open_voice_tunnel; else voice_off; fi
-  [ -z "$VISION_BRIDGE" ] || vision_ready_line
+  [ -z "$VISION_BRIDGE" ] || [ -z "$VISION_FICHE" ] || vision_ready_line
   ensure_web
   [ -z "$WEB_READY" ] || say "web search ${G}ready${N} ${D}(RustXNG on the ROMEO login node, over this SSH connection)${N}"
   local over
@@ -2502,6 +2520,7 @@ main() {
   if [ -n "$cmd" ]; then
     [ $# -eq 0 ] || die "$cmd takes no argument (got $1)" "dsh-romeo $cmd"
     preflight "$cmd"
+    [ "$cmd" != --claude-desktop ] || CLAUDE_DESKTOP=1
     exec 3>&1 1>&2  # stdout is print_serve's and print_env's alone: eval "$(dsh-romeo --env)"
     prepare "$launch"
     case $cmd in

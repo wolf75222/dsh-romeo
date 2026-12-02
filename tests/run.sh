@@ -509,7 +509,9 @@ check "--claude-desktop: a job" has "model job .* submitted (dsh-deepseek-v4.1-f
 check "--claude-desktop: the gateway URL, without /v1" has "Gateway base URL     http://127.0.0.1:$PORT\$"
 check "--claude-desktop: the provider" has "Inference provider   Gateway"
 check "--claude-desktop: the key, not in a terminal" has "API key              test-key"
-check "--claude-desktop: the model" has "Model                dsh-deepseek-v4.1-flash-1017-1m"
+check "--claude-desktop: the bridge tried, for the claude- names" test -x "$FAKE_ROMEO_HOME/.dsh-romeo/vision/start.sh"
+check "--claude-desktop: no bridge here, said" has "bridge unavailable, no claude- model names"
+check "--claude-desktop: without the bridge, the plain name" has "Model                dsh-deepseek-v4.1-flash-1017-1m"
 DSH_ROMEO_MODELS=ergo+deepseek run --claude-desktop --launch
 check "--claude-desktop ergo+deepseek: Ergo as the model" has "Model                dsh-ergo-1m"
 check "--claude-desktop ergo+deepseek: DeepSeek as the small model" has "Small/fast model     dsh-deepseek-v4.1-flash-1017-1m"
@@ -834,13 +836,13 @@ check "--update: local changes stop it" has "has local changes"
 if [ "$(uname)" = Darwin ]; then
   git -C "$U/clone" checkout -q README.md
   echo again >"$U/other/NEWS"; G -C "$U/other" commit -qam again; git -C "$U/other" push -q origin HEAD:main 2>/dev/null
-  out=$( (sleep 5; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$( (sleep 8; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: an update is offered" has "an update is available"
   check "start: no by default, nothing installed" has "later: dsh-romeo --update"
-  out=$( (sleep 5; printf 'y\n') | DSH_ROMEO_INSTALL=true DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$( (sleep 8; printf 'y\n') | DSH_ROMEO_INSTALL=true DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: yes updates" has "dsh-romeo updated to"
   check "start: and it is the latest" test "$(git -C "$U/clone" rev-parse HEAD)" = "$(git -C "$U/clone" rev-parse origin/main)"
-  out=$( (sleep 5; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$( (sleep 8; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: up to date, nothing asked" bash -c "! grep -q 'an update is available' <<<\"\$1\"" _ "$out"
 fi
 check "--update: --help lists it" bash -c "'$ROOT/bin/dsh-romeo' --help 2>&1 | grep -q -- '--update'"

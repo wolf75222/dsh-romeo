@@ -24,9 +24,9 @@ Arguments after the command are the client's own: `dsh-romeo --run codex exec "f
 | Gateway base URL | `http://127.0.0.1:11318` (no `/v1`) |
 | Credential kind | Static API key |
 | API key | the gateway's key: in a terminal on macOS, `--claude-desktop` copies it to the clipboard instead of printing it |
-| Model | the agent's served model, e.g. `dsh-ergo-1m` (the small/fast one: DeepSeek with `ergo+deepseek` or `kimi+deepseek`) |
+| Model | the agent's model under its `claude-` name, e.g. `claude-dsh-ergo-1m` (the small/fast one: DeepSeek with `ergo+deepseek` or `kimi+deepseek`) |
 
-Apply and restart the app. dsh-romeo writes none of the app's settings. The tunnel must stay open (until `dsh-romeo --stop`): after your computer slept, run `dsh-romeo --claude-desktop` again; when ROMEO's gateway restarted, its key changed: paste the new one. Features that need Anthropic's own servers (cloud sessions, for example) are not available in third-party mode. In a terminal, `dsh-romeo --run claude` needs no setting at all.
+Apply and restart the app. dsh-romeo writes none of the app's settings. The app only offers models whose name looks like Claude's, so `--claude-desktop` starts dsh-romeo's bridge on the login node (the one that describes Ergo's images, [How it works](how-it-works.md)): it lists each model a second time as `claude-` + its name and passes those requests to the model itself. A later dsh-romeo run (the Web UI, say) keeps the bridge as the tunnel's target while it runs, so the app keeps its names. With Ergo, images pasted in the app are described by Qwen3-VL as in dsh. Web search and dsh's Whisper voice input are dsh's own: the app has neither on the ROMEO model. The tunnel must stay open (until `dsh-romeo --stop`): after your computer slept, run `dsh-romeo --claude-desktop` again; when ROMEO's gateway restarted, its key changed: paste the new one. Features that need Anthropic's own servers (cloud sessions, for example) are not available in third-party mode. In a terminal, `dsh-romeo --run claude` needs no setting at all.
 
 ## Editors and other tools
 
