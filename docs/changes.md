@@ -4,6 +4,7 @@
 
 ## 2026-12-02
 
+- `--run opencode`: a model that takes images (Ergo through the vision bridge too) is declared so (`attachment`, `modalities`): opencode offers pasting a screenshot. `--run codex`: `model_context_window` from the fiche (1M), Codex took the ROMEO models for smaller ones. Both checked on Ergo.
 - `--run claude` (and `--env`): Claude Code gets the model's real window, `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576`, and its output limit: it took every ROMEO model for a 200K one. Checked on Ergo: `/context` says 1m. `--claude-desktop` now says that it switches the whole app, and that `--run claude` keeps Anthropic's models in the app.
 - The fast gateway is the default (`DSH_ROMEO_GATEWAY=fast`): no 100-stream cap, session affinity across jobs, romeollmtool's own gateway when it cannot start. `install.sh` (and `--update`) turns the `standard` that every earlier config held by default into `fast`; `DSH_ROMEO_GATEWAY=standard` keeps romeollmtool's own. `--status` no longer breaks on a ROMEO login that prints messages (`Loading modules...`) while counting the fast gateway's processes.
 - `--claude-desktop` with `--web on`: web search in Claude Desktop and Claude Code too. It offers (asks first) to add an MCP server `romeo-web` to their configs, which runs `rustxng mcp` on ROMEO over SSH: RustXNG's `search` and `read_page` tools, queries from ROMEO, no model job needed. Claude Desktop's config is copied once before; every other setting is kept.

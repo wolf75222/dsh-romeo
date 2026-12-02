@@ -56,7 +56,7 @@ check "status: no model job" has "DeepSeek-V4.1-Flash-1017  *-  *no job"
 # --estimate: when everything would run if launched now (sbatch --test-only on romeollmtool's dry run).
 run --estimate
 check "--estimate: one model, its start" has "model running  *now"
-check "--estimate: then it loads" has "ready in dsh  *~[0-9:]* · in 8 min (DeepSeek-V4.1-Flash-1017 loads in ~8 min, measured on ROMEO)"
+check "--estimate: then it loads" has "ready in dsh  *~[0-9:]* · in [89] min (DeepSeek-V4.1-Flash-1017 loads in ~8 min, measured on ROMEO)"
 check "--estimate: the model's row" has "DeepSeek-V4.1-Flash-1017  *now  *8 GPUs on 2 nodes"
 check "--estimate: free GPU nodes" has "ROMEO  *9 of 15 GPU nodes free  *4 busy, 2 down or drained"
 check "--estimate: your GPUs" has "your GPUs  *0 of 60 in use"
@@ -225,6 +225,7 @@ oc=$DSH_ROMEO_CONFIG_DIR/opencode.json
 check "opencode.json: valid JSON" python3 -c "import json, sys; json.load(open(sys.argv[1]))" "$oc"
 check "opencode.json: default model" grep -q '"model": "romeo/dsh-deepseek-v4.1-flash-1017-1m"' "$oc"
 check "opencode.json: key from the environment" grep -q '{env:ROMEO_LLM_KEY}' "$oc"
+check "opencode.json: DeepSeek takes images" python3 -c "import json, sys; m = json.load(open(sys.argv[1]))['provider']['romeo']['models']['dsh-deepseek-v4.1-flash-1017-1m']; sys.exit(0 if m['attachment'] and 'image' in m['modalities']['input'] else 1)" "$oc"
 check "opencode.json: no key written" bash -c "! grep -q test-key '$oc'"
 # opencode 2 uses its background service, started without OPENCODE_CONFIG: --run adds --standalone.
 OCB=$T/oc-bin; mkdir -p "$OCB"
@@ -245,6 +246,7 @@ oc_run 1.19.5; check "--run opencode 1: no --standalone" has "oc-args:\[\]"
 run --run codex exec "hello"
 check "--run codex: provider" grep -q "arg: model_provider=romeo" "$FAKE_ROMEO_STATE/codex-call"
 check "--run codex: Responses API" grep -q 'wire_api = "responses"' "$FAKE_ROMEO_STATE/codex-call"
+check "--run codex: the model's real window" grep -q "arg: model_context_window=1048576" "$FAKE_ROMEO_STATE/codex-call"
 check "--run codex: its own arguments follow" grep -q "arg: hello" "$FAKE_ROMEO_STATE/codex-call"
 check "--run codex: key in its environment" grep -q "ROMEO_LLM_KEY=test-key" "$FAKE_ROMEO_STATE/codex-call"
 

@@ -1288,8 +1288,11 @@ export_endpoint() {
   export OPENCODE_CONFIG=$CONFIG_DIR/opencode.json
 }
 
-opencode_model() {  # $1 model, $2 name, $3 context, $4 output limit
-  printf '        "%s": {\n          "name": "%s (ROMEO)",\n          "reasoning": true,\n          "tool_call": true,\n          "limit": { "context": %s, "output": %s }\n        }' "$@"
+opencode_model() {  # $1 model, $2 name, $3 context, $4 output limit, $5 inputs (text or text,image)
+  local images='' ; case ${5:-text} in *image*) images='
+          "attachment": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },' ;; esac
+  printf '        "%s": {\n          "name": "%s (ROMEO)",\n          "reasoning": true,\n          "tool_call": true,%s\n          "limit": { "context": %s, "output": %s }\n        }' "$1" "$2" "$images" "$3" "$4"
 }
 
 write_opencode_config() {  # a "romeo" provider for opencode; the key stays in the environment
@@ -1305,8 +1308,8 @@ write_opencode_config() {  # a "romeo" provider for opencode; the key stays in t
       "options": { "baseURL": "http://127.0.0.1:$PORT/v1", "apiKey": "{env:ROMEO_LLM_KEY}" },
       "models": {
 JSON
-    opencode_model "$MODEL" "$LABEL" "$CONTEXT" "$MAX_TOKENS"
-    [ -z "$SUB_MODEL" ] || { printf ',\n'; opencode_model "$SUB_MODEL" "$SUB_LABEL" "$SUB_CONTEXT" "$SUB_MAX_TOKENS"; }
+    opencode_model "$MODEL" "$LABEL" "$CONTEXT" "$MAX_TOKENS" "$INPUT"
+    [ -z "$SUB_MODEL" ] || { printf ',\n'; opencode_model "$SUB_MODEL" "$SUB_LABEL" "$SUB_CONTEXT" "$SUB_MAX_TOKENS" "$SUB_INPUT"; }
     cat <<JSON
 
       }
@@ -1349,6 +1352,7 @@ run_client() {  # exec a client with the endpoint in its environment (and in its
       local cmd=$1
       shift
       exec "$cmd" -c model_provider=romeo -c model="$MODEL" \
+        -c model_context_window="$CONTEXT" \
         -c "model_providers.romeo={ name = \"ROMEO\", base_url = \"$BASE_URL\", env_key = \"ROMEO_LLM_KEY\", wire_api = \"responses\" }" "$@" ;;
     opencode)  # opencode 2 goes through its background service, started without OPENCODE_CONFIG
       # (by the app, or an earlier opencode): the romeo provider would not be there. --standalone
