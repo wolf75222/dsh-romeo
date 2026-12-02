@@ -4,6 +4,7 @@
 
 ## 2026-12-02
 
+- `--codex-profile` also offers (asks first) to add the `romeo` provider to `~/.codex/config.toml` between dsh-romeo's markers, for the Codex app, which reads no profile file; the current provider and model stay.
 - `--codex-profile`: Codex profiles on the ROMEO models (`~/.codex/romeo-ergo.config.toml`, Codex's profile files), beside your own Codex settings, which stay as they are: `codex -p romeo-ergo`. Codex fetches the gateway's key from ROMEO itself (the provider's auth command), so none is written. Checked with Codex 0.170 on Ergo.
 - `--run opencode`: a model that takes images (Ergo through the vision bridge too) is declared so (`attachment`, `modalities`): opencode offers pasting a screenshot. `--run codex`: `model_context_window` from the fiche (1M), Codex took the ROMEO models for smaller ones. Both checked on Ergo.
 - `--run claude` (and `--env`): Claude Code gets the model's real window, `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576`, and its output limit: it took every ROMEO model for a 200K one. Checked on Ergo: `/context` says 1m. `--claude-desktop` now says that it switches the whole app, and that `--run claude` keeps Anthropic's models in the app.

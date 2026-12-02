@@ -534,6 +534,14 @@ check "--codex-profile: through the tunnel, Responses API" bash -c "grep -q 'bas
 check "--codex-profile: the key fetched by Codex, never written" bash -c "grep -q 'gateway show-key' '$cp_ergo' && ! grep -q test-key '$cp_ergo'"
 check "--codex-profile: Codex's own config untouched" grep -qx 'model = "gpt-own"' "$DSH_ROMEO_CODEX_HOME/config.toml"
 check "--codex-profile: how to use it" has "codex -p romeo-ergo"
+check "--codex-profile: no terminal, config.toml not changed" bash -c "! grep -q 'dsh-romeo' '$DSH_ROMEO_CODEX_HOME/config.toml'"
+DSH_ROMEO_CODEX_CONFIG=yes DSH_ROMEO_MODELS=ergo run --codex-profile
+check "--codex-profile: the romeo provider in config.toml, for the Codex app" grep -q '^\[model_providers.romeo\]$' "$DSH_ROMEO_CODEX_HOME/config.toml"
+check "--codex-profile: the current model kept" grep -qx 'model = "gpt-own"' "$DSH_ROMEO_CODEX_HOME/config.toml"
+check "--codex-profile: config.toml copied before" test -f "$DSH_ROMEO_CODEX_HOME/config.toml.before-dsh-romeo"
+DSH_ROMEO_CODEX_CONFIG=yes DSH_ROMEO_MODELS=ergo run --codex-profile
+check "--codex-profile again: one block" test "$(grep -c '^\[model_providers.romeo\]$' "$DSH_ROMEO_CODEX_HOME/config.toml")" = 1
+check "--codex-profile: the app's way in, said" has "Provider & Gateway"
 echo 'model = "someone else"' >"$cp_ergo"
 DSH_ROMEO_MODELS=ergo run --codex-profile
 check "--codex-profile: a file not written by dsh-romeo is left alone" grep -qx 'model = "someone else"' "$cp_ergo"
