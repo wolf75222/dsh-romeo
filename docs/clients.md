@@ -8,13 +8,15 @@ The gateway forwards every `/v1/...` request to vLLM, which speaks three APIs: O
 |---|---|---|
 | [opencode](https://opencode.ai) | `dsh-romeo --run opencode` | a `romeo` provider in `~/.config/dsh-romeo/opencode.json`, given by `OPENCODE_CONFIG` and made the default model; opencode 2 gets `--standalone` (its background service, started without that config, would not show `romeo`) |
 | [Codex CLI](https://github.com/openai/codex) | `dsh-romeo --run codex` | a `romeo` provider passed as `-c` options, on the Responses API |
-| [Claude Code](https://code.claude.com) | `dsh-romeo --run claude` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and the model for every alias |
+| [Claude Code](https://code.claude.com) | `dsh-romeo --run claude` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, the model for every alias, and its real window (`CLAUDE_CODE_MAX_CONTEXT_TOKENS`: Claude Code takes an unknown model for a 200K one) |
 | [Aider](https://aider.chat) | `dsh-romeo --run aider` | `OPENAI_API_BASE`, `OPENAI_API_KEY` and `AIDER_MODEL=openai/<model>` |
 | OpenAI and Anthropic SDKs, curl, scripts | `dsh-romeo --run python3 my_agent.py` | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `ANTHROPIC_BASE_URL`, `DSH_ROMEO_MODEL` |
 
 Arguments after the command are the client's own: `dsh-romeo --run codex exec "fix the tests"`, `dsh-romeo --run claude -p "..."`. None of these clients' own settings are modified, and the gateway's key is never written to disk (with voice on, only the Whisper job's own key is, in `~/.config/dsh-romeo/whisper.key`, readable by you only).
 
 ## Claude Desktop
+
+Claude Desktop's third-party inference is app-wide: once it is on, the app's chats and its Code tab all run on the ROMEO model, and Anthropic's models (Opus...) are gone from the app until you switch back (the app keeps each mode in its own data folder, `Claude` and `Claude-3p`). To keep Anthropic's models in the app and work with a ROMEO model beside them, use `dsh-romeo --run claude`: Claude Code in a terminal, on the full 1M context, with web search (`romeo-web`) and the app untouched.
 
 `dsh-romeo --claude-desktop` (with `--launch` if no job runs) prepares the model and the tunnel, then prints what to set in Claude Desktop's third-party inference: the app's chats and its Code tab then run on the ROMEO model. vLLM speaks Anthropic's Messages API itself, so no proxy (LiteLLM...) is needed. In the app: **Help > Troubleshooting > Enable Developer Mode**, then **Developer > Configure Third-Party Inference**:
 
@@ -57,6 +59,7 @@ The tunnel stays open until `dsh-romeo --stop`. After your computer slept, run `
 | `AIDER_MODEL` | `openai/dsh-deepseek-v4.1-flash-1017-1m` |
 | `OPENCODE_CONFIG` | `~/.config/dsh-romeo/opencode.json` |
 | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | `1` |
+| `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | the model's context (1048576) and output limit, from its fiche |
 
 ## Tested
 

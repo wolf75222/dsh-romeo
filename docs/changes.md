@@ -4,6 +4,7 @@
 
 ## 2026-12-02
 
+- `--run claude` (and `--env`): Claude Code gets the model's real window, `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576`, and its output limit: it took every ROMEO model for a 200K one. Checked on Ergo: `/context` says 1m. `--claude-desktop` now says that it switches the whole app, and that `--run claude` keeps Anthropic's models in the app.
 - The fast gateway is the default (`DSH_ROMEO_GATEWAY=fast`): no 100-stream cap, session affinity across jobs, romeollmtool's own gateway when it cannot start. `install.sh` (and `--update`) turns the `standard` that every earlier config held by default into `fast`; `DSH_ROMEO_GATEWAY=standard` keeps romeollmtool's own. `--status` no longer breaks on a ROMEO login that prints messages (`Loading modules...`) while counting the fast gateway's processes.
 - `--claude-desktop` with `--web on`: web search in Claude Desktop and Claude Code too. It offers (asks first) to add an MCP server `romeo-web` to their configs, which runs `rustxng mcp` on ROMEO over SSH: RustXNG's `search` and `read_page` tools, queries from ROMEO, no model job needed. Claude Desktop's config is copied once before; every other setting is kept.
 - `--claude-desktop` gives the models a `claude-` name (`claude-dsh-ergo-1m`): Claude Desktop only offers names like Claude's. dsh-romeo's bridge on the login node lists them and passes their requests to the model; `--claude-desktop` starts it with any model, and a later run keeps it as the tunnel's target while it runs. romeollmtool takes a single served name, so the alias cannot live in the fiche.

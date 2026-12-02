@@ -1281,6 +1281,8 @@ export_endpoint() {
   export ANTHROPIC_BASE_URL=http://127.0.0.1:$PORT ANTHROPIC_AUTH_TOKEN=$ROMEO_LLM_KEY ANTHROPIC_MODEL=$MODEL
   export ANTHROPIC_DEFAULT_OPUS_MODEL=$MODEL ANTHROPIC_DEFAULT_SONNET_MODEL=$MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL=$small
   export ANTHROPIC_SMALL_FAST_MODEL=$small CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  # Claude Code takes an unknown model for a 200K one: its real window (1M) and output limit.
+  export CLAUDE_CODE_MAX_CONTEXT_TOKENS=$CONTEXT CLAUDE_CODE_MAX_OUTPUT_TOKENS=$MAX_TOKENS
   export AIDER_MODEL=openai/$MODEL
   write_opencode_config
   export OPENCODE_CONFIG=$CONFIG_DIR/opencode.json
@@ -1371,7 +1373,8 @@ print_env() {
   for v in ROMEO_LLM_KEY DSH_ROMEO_MODEL DSH_ROMEO_SUB_MODEL DSH_ROMEO_BASE_URL OPENAI_BASE_URL OPENAI_API_BASE OPENAI_API_KEY \
            ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL \
            ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_SMALL_FAST_MODEL \
-           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC AIDER_MODEL OPENCODE_CONFIG; do
+           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_MAX_CONTEXT_TOKENS CLAUDE_CODE_MAX_OUTPUT_TOKENS \
+           AIDER_MODEL OPENCODE_CONFIG; do
     printf 'export %s=%q\n' "$v" "${!v}"
   done
 }
@@ -1394,7 +1397,9 @@ Enable Developer Mode, then Developer > Configure Third-Party Inference:
   Model                ${VISION_BRIDGE:+claude-}$MODEL${SUB_MODEL:+
   Small/fast model     ${VISION_BRIDGE:+claude-}$SUB_MODEL}
 ${CLAUDE_WEB:+  Web search           the MCP server romeo-web (RustXNG on ROMEO: search, read_page)
-}Apply, then restart the app. The tunnel stays open until dsh-romeo --stop; after this computer
+}Apply, then restart the app. It switches the WHOLE app (chats and Code tab) to the ROMEO model: to keep
+Anthropic's models in the app, use dsh-romeo --run claude instead (Claude Code in a terminal, 1M context).
+The tunnel stays open until dsh-romeo --stop; after this computer
 sleeps, or when ROMEO's gateway restarted (its key changes), run dsh-romeo --claude-desktop again.
 In a terminal, dsh-romeo --run claude starts Claude Code on the same model without any setting.
 TEXT

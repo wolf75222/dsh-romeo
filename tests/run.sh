@@ -633,6 +633,8 @@ out=$env_out
 check "kimi+deepseek --env: Kimi" has "export DSH_ROMEO_MODEL=dsh-kimi-k3.1-pro-1m"
 check "kimi+deepseek --env: DeepSeek for subagents" has "export DSH_ROMEO_SUB_MODEL=dsh-deepseek-v4.1-flash-1017-1m"
 check "kimi+deepseek --env: Claude Code's Haiku on DeepSeek" has "export ANTHROPIC_DEFAULT_HAIKU_MODEL=dsh-deepseek-v4.1-flash-1017-1m"
+check "--env: Claude Code told the real 1M window (not 200K)" has "export CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576"
+check "--env: and the model's output limit" has "export CLAUDE_CODE_MAX_OUTPUT_TOKENS=[0-9]"
 check "kimi+deepseek opencode.json: valid, both models" python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); m=c["provider"]["romeo"]["models"]; assert len(m)==2 and c["small_model"]=="romeo/dsh-deepseek-v4.1-flash-1017-1m"' "$DSH_ROMEO_CONFIG_DIR/opencode.json"
 DSH_ROMEO_MODELS=kimi+deepseek run --stop
 check "kimi+deepseek --stop: both jobs" bash -c "! grep -q . '$FAKE_ROMEO_STATE/jobs'"
