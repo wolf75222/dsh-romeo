@@ -14,6 +14,7 @@ import { join } from 'node:path'
 
 const BUCKETS = ['uncachedInputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens']
 const SESSIONS = join('storages', 'session_projcache', 'sessions')
+const FAMILIES = [['kimi', /kimi/i], ['deepseek', /deepseek/i]]
 
 function bucket(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : 0
@@ -65,7 +66,9 @@ function main() {
     if (at === null || at < since) continue
     const counts = tokensOf(record)
     if (counts === null) continue
-    const family = /kimi/i.test(model) ? 'kimi' : 'deepseek'
+    // Only the models whose API price is known: a fiche of your own (DSH_ROMEO_FICHE) is not priced.
+    const family = FAMILIES.find(([, pattern]) => pattern.test(model))?.[0]
+    if (family === undefined) continue
     const total = families.get(family)
     if (total === undefined) {
       families.set(family, { model, counts })

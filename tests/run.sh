@@ -871,6 +871,7 @@ usage_session deepseek romeo dsh-deepseek-v4.1-flash-1017-1m 10000000 1000000 "$
 usage_session kimi romeo dsh-kimi-k3.1-pro-1m 2000000 100000 "$now_ms"
 usage_session old romeo dsh-deepseek-v4.1-flash-1017-1m 100000000 10000000 "$old_ms"
 usage_session other deepseek deepseek-flash 50000000 5000000 "$now_ms"
+usage_session own romeo my-own-fiche 70000000 7000000 "$now_ms"   # a model with no known price
 # No lastPromptAt: its createdAt must date it.
 printf '{"version":7,"record":{"identity":{"formatVersion":4,"createdAt":%s},"rows":{"modelSelection":{"ver":3,"val":{"lastUsed":{"provider":"romeo","model":"dsh-deepseek-v4.1-flash-1017-1m"}}},"tokenUsage":{"ver":2,"val":{"totals":{"uncachedInputTokens":1000000,"outputTokens":0,"cacheReadTokens":0,"cacheWriteTokens":0}}}}}}\n' "$now_ms" >"$usage_proj/fallback.json"
 echo 'not json' >"$usage_proj/corrupt.json"
@@ -884,6 +885,7 @@ check "--usage: DeepSeek's tokens" has 'DeepSeek-V4.1-Flash-1017  *~\$4.50  *11M
 check "--usage: Kimi's tokens" has 'Kimi-K3.1-Pro  *~\$5.00  *2M in, 100K out at \$2/\$10 per M'
 check "--usage: last month's sessions excluded" lacks "111M in"
 check "--usage: other providers excluded" lacks "61M in"
+check "--usage: a model with no known price excluded" lacks "77M in"
 check "--usage: a corrupt cache skipped" has 'tokens, this month  *~\$9.50'
 echo "900200 $DS $(date +%s)" >"$FAKE_ROMEO_STATE/jobs"
 FAKE_GPU_MINUTES_CAP=120000 FAKE_ELAPSED=1:00:00 FAKE_LEFT=7:00:00 DSH_HOME=$usage_home run --usage

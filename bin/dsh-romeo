@@ -1482,7 +1482,7 @@ prices_of() {  # $1 family: "input output cacheRead cacheWrite" USD per million 
   local p var default
   case $1 in
     kimi) p=$DSH_ROMEO_PRICE_KIMI var=DSH_ROMEO_PRICE_KIMI default=2/10/0.2/0 ;;
-    *) p=$DSH_ROMEO_PRICE_DEEPSEEK var=DSH_ROMEO_PRICE_DEEPSEEK default=0.30/1.20/0.006/0 ;;
+    deepseek) p=$DSH_ROMEO_PRICE_DEEPSEEK var=DSH_ROMEO_PRICE_DEEPSEEK default=0.30/1.20/0.006/0 ;;
   esac
   LC_ALL=C awk -F/ '
     NF != 4 { exit 1 }
