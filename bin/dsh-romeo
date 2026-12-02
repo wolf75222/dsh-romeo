@@ -125,7 +125,7 @@ fi
 : "${DSH_ROMEO_VOICE_PORT:=11319}"                       # local end of the tunnel to the Whisper job
 : "${DSH_ROMEO_EFFORT:=max}"                             # default reasoning effort: off, low, high, max
 : "${DSH_ROMEO_SEARXNG_URL:=}"                           # SearXNG for web search, e.g. http://127.0.0.1:8888
-: "${DSH_ROMEO_GATEWAY:=standard}"                       # standard, or fast: no 100-stream cap, affinity
+: "${DSH_ROMEO_GATEWAY:=fast}"                           # fast: no 100-stream cap, affinity; standard
 : "${DSH_ROMEO_FAST_PORT:=11320}"                        # port of the fast gateway on the login node
 : "${DSH_ROMEO_FAST_PROCS:=4}"                           # its processes
 # --usage prices the month's dsh tokens at the providers' listed API rates, USD per million tokens
@@ -1567,7 +1567,7 @@ cmd_status() {
   url=$(gateway_url)
   if [ -n "$url" ]; then status_row gateway running "$G" "$url"; else status_row gateway stopped "$Y" "${D}the next dsh-romeo starts it${N}"; fi
   if [ "$DSH_ROMEO_GATEWAY" = fast ]; then
-    procs=$(rsh "pgrep -u \$USER -f '^[^ ]*python[^ ]* -m $FAST_PATTERN' | wc -l" | tr -d '[:space:]')  # not the timeout wrappers
+    procs=$(rsh "pgrep -u \$USER -f '^[^ ]*python[^ ]* -m $FAST_PATTERN' | wc -l" | tail -1 | tr -dc '0-9')  # not the timeout wrappers; the last line: a chatty login prints first
     if [ "${procs:-0}" -gt 0 ]; then status_row "fast gw" running "$G" "port $DSH_ROMEO_FAST_PORT, $procs processes"
     else status_row "fast gw" stopped "$Y" ""; fi
   fi

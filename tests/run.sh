@@ -249,6 +249,11 @@ check "--run codex: key in its environment" grep -q "ROMEO_LLM_KEY=test-key" "$F
 run --run
 check "--run without a command: says so" has "--run needs a command"
 
+rm -rf "$FAKE_ROMEO_HOME/.dsh-romeo/gateway"
+out=$(env -u DSH_ROMEO_GATEWAY "$ROOT/bin/dsh-romeo" headless "fast" 2>&1)
+check "fast gateway: the default" test -x "$FAKE_ROMEO_HOME/.dsh-romeo/gateway/start.sh"
+DSH_ROMEO_GATEWAY=standard run headless "standard"
+check "DSH_ROMEO_GATEWAY=standard: no fast gateway tried" lacks "fast gateway"
 DSH_ROMEO_GATEWAY=fast run headless "fast"
 check "fast gateway: files copied to ROMEO" test -x "$FAKE_ROMEO_HOME/.dsh-romeo/gateway/start.sh"
 check "fast gateway: falls back when it cannot start" has "fast gateway unavailable"

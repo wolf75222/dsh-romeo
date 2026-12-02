@@ -52,7 +52,13 @@ ask() {  # ask "question" default -> answer (the default without a terminal or w
 
 # Settings of a previous install are kept unless given again.
 # shellcheck source=/dev/null
+GATEWAY_ENV=${DSH_ROMEO_GATEWAY:-}
 [ -f "$CONFIG_DIR/config" ] && . "$CONFIG_DIR/config"
+# Until 2026-12-02 the fast gateway was opt-in and every config said standard by default: that
+# default line now means fast. DSH_ROMEO_GATEWAY=standard (in the environment or the config) keeps it.
+if [ -z "$GATEWAY_ENV" ] && grep -qxF 'DSH_ROMEO_GATEWAY=${DSH_ROMEO_GATEWAY:-standard}' "$CONFIG_DIR/config" 2>/dev/null; then
+  DSH_ROMEO_GATEWAY=fast
+fi
 # Old defaults (September weights, then 1017 before --models): DSH_ROMEO_MODELS says it now.
 case ${DSH_ROMEO_FICHE:-} in dsh-deepseek-v4.1-flash-1m | dsh-deepseek-v4.1-flash-1017-1m) DSH_ROMEO_FICHE= ;; esac
 HOST=${HOST:-${ROMEO_SSH_HOST:-romeo}}
@@ -151,8 +157,9 @@ DSH_ROMEO_PORT=\${DSH_ROMEO_PORT:-${DSH_ROMEO_PORT:-11318}}
 DSH_ROMEO_EFFORT=\${DSH_ROMEO_EFFORT:-${DSH_ROMEO_EFFORT:-max}}
 # SearXNG for web search (empty: no web search). install.sh --search runs one in Docker.
 DSH_ROMEO_SEARXNG_URL=\${DSH_ROMEO_SEARXNG_URL:-$SEARX}
-# Gateway: standard (romeollmtool's), or fast (no 100-stream cap, affinity across jobs: docs/tuning.md).
-DSH_ROMEO_GATEWAY=\${DSH_ROMEO_GATEWAY:-${DSH_ROMEO_GATEWAY:-standard}}
+# Gateway: fast (dsh-romeo's patched one: no 100-stream cap, affinity across jobs, docs/tuning.md;
+# romeollmtool's own when it cannot start), or standard (romeollmtool's own).
+DSH_ROMEO_GATEWAY=\${DSH_ROMEO_GATEWAY:-${DSH_ROMEO_GATEWAY:-fast}}
 ${extra:+# Your other settings, kept.
 $extra}
 EOF

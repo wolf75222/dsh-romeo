@@ -152,7 +152,7 @@ On your computer instead, with Docker:
 | `DSH_ROMEO_EFFORT` | `max` | default reasoning effort: `off`, `low`, `high`, `max` |
 | `DSH_ROMEO_PORT` | `11318` | local port of the tunnel |
 | `DSH_ROMEO_SEARXNG_URL` | empty | SearXNG for web search, e.g. `http://127.0.0.1:8888` |
-| `DSH_ROMEO_GATEWAY` | `standard` | `fast`: the patched gateway (see [Tuning](tuning.md)) |
+| `DSH_ROMEO_GATEWAY` | `fast` | `fast`: dsh-romeo's patched gateway, romeollmtool's own when it cannot start (see [Tuning](tuning.md#the-fast-gateway)); `standard`: romeollmtool's own only |
 | `DSH_ROMEO_DESKTOP_CMD` | empty | Linux: the `dsh-desktop` command `--desktop` opens (default: `dsh-desktop` on `PATH`, then `~/.local/bin/dsh-desktop`); one path or name, no arguments |
 | `DSH_ROMEO_FAST_PORT`, `DSH_ROMEO_FAST_PROCS` | `11320`, `4` | its port on the login node and its processes |
 | `DSH_ROMEO_PRICE_DEEPSEEK` | `0.30/1.20/0.006/0` | `--usage`: DeepSeek-V4.1-Flash-1017's API price, USD per million tokens: input/output/cache read/cache write |

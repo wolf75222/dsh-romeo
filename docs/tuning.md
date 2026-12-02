@@ -14,7 +14,7 @@ What an A/B study on ROMEO (October 2026, up to 7 jobs and 3584 concurrent reque
 | Full 1M context, 256K output, images on (the vision encoder served) | the context the model was trained for; images read correctly on the production fiche (2026-11-06) | fiche |
 | DeepSeek's sampling (temperature 1.0, top_p 0.95), maximum reasoning by default | `DSH_ROMEO_EFFORT` to change it | fiche, launcher |
 | Several jobs behind one gateway | `dsh-romeo --launch N` | launcher |
-| Fast gateway: no 100-stream cap, session affinity across jobs, longer timeouts, 4 processes | 3584 of 3584 concurrent requests served (the standard gateway: 502 errors beyond about 100 streams); -20 to -28 % wall time and -59 % time to first token late in multi-turn sessions with several jobs | `DSH_ROMEO_GATEWAY=fast` |
+| Fast gateway (the default): no 100-stream cap, session affinity across jobs, longer timeouts, 4 processes | 3584 of 3584 concurrent requests served (the standard gateway: 502 errors beyond about 100 streams); -20 to -28 % wall time and -59 % time to first token late in multi-turn sessions with several jobs | launcher (default) |
 
 With all of them, fast gateway included, 7 jobs served about 530 agents at once at 30 tokens/s each (235 multi-turn agents), against 165 for the first setup.
 
@@ -69,9 +69,9 @@ A coding agent needs the code and the errors exact, so Qwen3-VL-32B; FP8 keeps i
 
 ## The fast gateway
 
-`DSH_ROMEO_GATEWAY=fast` starts a second, unmanaged gateway on the login node ([share/gateway](../share/gateway)): `romeollmtool`'s own gateway with a patch loaded at start, the same key and the same jobs, 4 processes sharing the port, 8 hours of life, stopped by `dsh-romeo --stop`. If it cannot start (for example after an update of `romeollmtool`), dsh-romeo says so and uses the standard gateway.
+By default (`DSH_ROMEO_GATEWAY=fast`, since 2026-12-02) dsh-romeo starts a second, unmanaged gateway on the login node ([share/gateway](../share/gateway)): `romeollmtool`'s own gateway with a patch loaded at start, the same key and the same jobs, 4 processes sharing the port, 8 hours of life, stopped by `dsh-romeo --stop`. If it cannot start (for example after an update of `romeollmtool`), dsh-romeo says so and uses the standard gateway.
 
-Use it for more than 100 agents at once, or with several jobs (the affinity keeps a session on the job that holds its cache). One job and a few agents do not need it.
+It matters for more than 100 agents at once, or with several jobs (the affinity keeps a session on the job that holds its cache); with one job and a few agents it costs nothing. `DSH_ROMEO_GATEWAY=standard` uses romeollmtool's own gateway only.
 
 ## Left out on purpose
 
