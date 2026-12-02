@@ -652,6 +652,7 @@ done
 # --update: a fast-forward of the clone, then install.sh (replaced here), asked first.
 U=$T/update; mkdir -p "$U"
 git clone -q --bare "$ROOT" "$U/up.git" 2>/dev/null
+git -C "$U/up.git" symbolic-ref HEAD refs/heads/main   # from a branch checkout too: clones get main
 rsync -a --exclude node_modules "$ROOT/" "$U/clone/"
 G() { git -c user.name=test -c user.email=test@example.invalid "$@"; }
 G -C "$U/clone" add -A >/dev/null 2>&1; G -C "$U/clone" commit -qm wip >/dev/null 2>&1
