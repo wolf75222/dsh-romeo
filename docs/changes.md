@@ -4,6 +4,7 @@
 
 ## 2026-12-02
 
+- Codex with `--web on`: web search through the MCP server `romeo-web` (RustXNG on ROMEO), in the profiles and the `config.toml` block; checked on Ergo. Claude's `romeo-web` is off by default (`DSH_ROMEO_CLAUDE_MCP=ask` to be offered it). Codex's catalog offers Ergo's efforts up to `max`, the default.
 - Codex: a model catalog in Codex's own format, served by the bridge (`model_catalog_url`), so Codex knows the ROMEO models and its picker shows them; checked in the Codex app: Amazon-Ergo in the picker, a chat answered by Ergo.
 - `--codex-app on|off`: the Codex app (in ChatGPT) on the ROMEO model and back. `on` sets config.toml's current provider and model to `romeo` and the agent's model, keeping the earlier ones; `off` puts them back, with no ROMEO needed. The rest of config.toml is left as it was.
 - `--codex-profile` also offers (asks first) to add the `romeo` provider to `~/.codex/config.toml` between dsh-romeo's markers, for the Codex app, which reads no profile file; the current provider and model stay.

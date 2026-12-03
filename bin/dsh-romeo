@@ -1418,8 +1418,9 @@ TEXT
 # --claude-desktop with web search on: the "romeo-web" MCP server in Claude Desktop's config and in
 # Claude Code's (user scope), so their models get RustXNG's search and read_page tools. It runs
 # `rustxng mcp` on ROMEO over SSH (this connection's socket when it is open, else a new batch login):
-# the queries leave from ROMEO, nothing listens on a port. Asked first (DSH_ROMEO_CLAUDE_MCP=ask, or
-# yes, no); nothing is written without a terminal to ask in. The config is copied once before.
+# the queries leave from ROMEO, nothing listens on a port. Off by default (a slow SSH login can make
+# Claude give up on the server at start): DSH_ROMEO_CLAUDE_MCP=ask (asked first, in a terminal) or
+# yes. The config is copied once before.
 CLAUDE_WEB=''
 claude_web_mcp() {
   [ -n "$WEB_READY" ] || return 0
@@ -1440,7 +1441,7 @@ claude_web_mcp() {
     if "$claude_bin" mcp get romeo-web 2>/dev/null | grep -qF -- "$RUSTXNG_BIN mcp"; then code_state=same; else code_state=missing; fi
   fi
   if [ "$state" = same ] && [ "$code_state" != missing ]; then CLAUDE_WEB=1; return 0; fi
-  case ${DSH_ROMEO_CLAUDE_MCP:-ask} in
+  case ${DSH_ROMEO_CLAUDE_MCP:-no} in
     no) return 0 ;;
     yes) answer=y ;;
     *)
@@ -1504,6 +1505,16 @@ command = "/bin/sh"
 args = ["-c", $(printf '%s' "$key_cmd" | node -e 'process.stdout.write(JSON.stringify(require("fs").readFileSync(0, "utf8")))' 2>/dev/null || printf '"%s"' "$key_cmd")]
 timeout_ms = 30000
 TOML
+    # Web search with --web on: RustXNG on ROMEO as an MCP server (search, read_page), over SSH; a
+    # slow login can take more than Codex's 10 s for a server's start.
+    [ -z "$WEB_READY" ] || cat >>"$file" <<TOML
+
+[mcp_servers.romeo-web]
+command = "$ssh_bin"
+args = ["-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ServerAliveInterval=30", "-S", "$CTL", "$HOST", "$RUSTXNG_BIN mcp"]
+startup_timeout_sec = 60
+tool_timeout_sec = 120
+TOML
     CODEX_PROFILES="$CODEX_PROFILES $name"
   done
 }
@@ -1516,7 +1527,7 @@ CODEX_APP=''
 codex_app_provider() {
   local home=${DSH_ROMEO_CODEX_HOME:-${CODEX_HOME:-$HOME/.codex}} conf answer block tmp
   conf=$home/config.toml
-  block=$(awk '/^\[model_providers\.romeo\]$/ { p = 1 } p && /^\[/ && !/^\[model_providers\.romeo/ { exit } p' "$home/$(codex_profile_name "$MODEL").config.toml" 2>/dev/null)
+  block=$(awk '/^\[model_providers\.romeo\]$/ { p = 1 } p' "$home/$(codex_profile_name "$MODEL").config.toml" 2>/dev/null)
   [ -n "$block" ] || return 0
   if [ -f "$conf" ] && awk '/^# >>> dsh-romeo/ { m = 1 } /^# <<< dsh-romeo/ { m = 0; next } !m && /^\[model_providers\.romeo[].]/ { f = 1 } END { exit !f }' "$conf"; then
     say "${Y}~/.codex/config.toml has a romeo provider of its own${N}: left as it is"; return 0
@@ -1601,6 +1612,7 @@ print_codex_profiles() {
   for n in $CODEX_PROFILES; do printf '  codex -p %-18s %s\n' "$n" "${DSH_ROMEO_CODEX_HOME:-${CODEX_HOME:-$HOME/.codex}}/$n.config.toml"; done
   printf '%s\n' "Codex fetches the gateway's key from ROMEO itself. The tunnel must be open: dsh-romeo --serve"
   printf '%s\n' "(after this computer sleeps too)."
+  [ -z "$WEB_READY" ] || printf '%s\n' "Web search: the MCP server romeo-web (RustXNG on ROMEO: search, read_page), in Codex too."
   [ -z "$CODEX_APP" ] || printf '%s\n' "Codex app (in ChatGPT): Settings > Provider & Gateway > ROMEO (dsh-romeo) > Set as current provider," \
     "restart, then pick the model $MODEL; OpenAI is one click away in the same place."
 }

@@ -957,12 +957,23 @@ check "--web on: the binary is on ROMEO" test -x "$FAKE_ROMEO_HOME/.dsh-romeo/ru
 check "--web on: ready" has "web search ready"
 check "--web on: the overlay selects it" grep -q "searchProvider: dsh-romeo-rustxng" "$overlay"
 check "--web on: over the shared SSH connection" grep -q "socket: '$DSH_ROMEO_SOCKET'" "$overlay"
+# Codex with web search: romeo-web as an MCP server in its profile, a longer start than Codex's 10 s.
+DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off run --web on --codex-profile
+cpd=$DSH_ROMEO_CODEX_HOME/romeo-deepseek.config.toml
+check "--codex-profile --web on: romeo-web for Codex" grep -q '^\[mcp_servers.romeo-web\]$' "$cpd"
+check "--codex-profile --web on: RustXNG over this SSH connection" bash -c "grep -A3 '^\\[mcp_servers.romeo-web\\]' '$cpd' | grep -q 'rustxng-v0.28.0-x86_64-unknown-linux-musl mcp' && grep -q '$DSH_ROMEO_SOCKET' '$cpd'"
+check "--codex-profile --web on: time for a slow login" grep -q '^startup_timeout_sec = 60$' "$cpd"
+check "--codex-profile --web on: said" has "Web search: the MCP server romeo-web"
+DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off DSH_ROMEO_WEB=off run --codex-profile
+check "--codex-profile --web off: no romeo-web" bash -c "! grep -q mcp_servers '$cpd'"
 # --claude-desktop with --web on: the romeo-web MCP server in Claude Desktop's config and Claude Code's
 # (a fake claude records its call; the real configs are never touched).
 cd_conf=$T/claude-desktop/claude_desktop_config.json
 mkdir -p "$(dirname "$cd_conf")"; printf '{"preferences": {"keep": true}}\n' >"$cd_conf"
 printf '#!/bin/sh\necho "$*" >>"%s"\n[ "$2" = get ] && exit 1\nexit 0\n' "$T/claude-calls" >"$T/fake-claude"; chmod +x "$T/fake-claude"
 export DSH_ROMEO_CLAUDE_DESKTOP_CONFIG=$cd_conf DSH_ROMEO_CLAUDE_BIN=$T/fake-claude
+DSH_ROMEO_CLAUDE_MCP= DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off run --web on --claude-desktop --launch </dev/null
+check "--claude-desktop --web on: Claude's romeo-web off by default" bash -c "! grep -q romeo-web '$cd_conf'"
 DSH_ROMEO_CLAUDE_MCP=ask DSH_ROMEO_MODELS=deepseek DSH_ROMEO_VOICE=off run --web on --claude-desktop --launch </dev/null
 check "--claude-desktop --web on: no terminal, nothing written" bash -c "! grep -q romeo-web '$cd_conf'"
 check "--claude-desktop --web on: says how to add it" has "run dsh-romeo --claude-desktop in a terminal to add it"
@@ -1018,7 +1029,7 @@ for f in "$ROOT/bin/dsh-romeo" "$ROOT/install.sh" "$ROOT/share/rustxng-install.s
 done
 out=$(node --check "$ROOT/share/usage-cost.mjs" 2>&1); check "syntax: usage-cost.mjs" test -z "$out"
 cat_out=$(node "$ROOT/share/codex-catalog.mjs" "$ROOT/share/codex/prompt.md" 'dsh-ergo-1m|Amazon-Ergo|1048576|text,image' 2>&1)
-check "codex catalog: Codex's format, the real window, images, listed, the prompt" python3 -c "import json, sys; m = json.loads(sys.argv[1])['models'][0]; sys.exit(0 if m['slug'] == 'dsh-ergo-1m' and m['context_window'] == 1048576 and m['input_modalities'] == ['text', 'image'] and m['visibility'] == 'list' and m['model_messages']['instructions_template'].startswith('You are a coding agent') else 1)" "$cat_out"
+check "codex catalog: Codex's format, the real window, images, listed, the prompt" python3 -c "import json, sys; m = json.loads(sys.argv[1])['models'][0]; sys.exit(0 if m['slug'] == 'dsh-ergo-1m' and m['context_window'] == 1048576 and m['input_modalities'] == ['text', 'image'] and m['visibility'] == 'list' and m['default_reasoning_level'] == 'max' and m['model_messages']['instructions_template'].startswith('You are a coding agent') else 1)" "$cat_out"
 out=$(python3 -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" "$ROOT/share/vision/bridge.py" 2>&1); check "syntax: vision/bridge.py" test -z "$out"
 out=$(bash -n "$ROOT/share/vision/start.sh" 2>&1); check "syntax: vision/start.sh" test -z "$out"
 # ---------------------------------------------------------------- planning and running the jobs

@@ -19,6 +19,8 @@ const efforts = [
   { effort: 'low', description: 'Fast responses with lighter reasoning' },
   { effort: 'medium', description: 'Balances speed and reasoning depth for everyday tasks' },
   { effort: 'high', description: 'Greater reasoning depth for complex problems' },
+  { effort: 'xhigh', description: 'Extra high reasoning depth for complex problems' },
+  { effort: 'max', description: 'Maximum reasoning depth for the hardest problems' },
 ]
 
 const models = entries.map((entry, i) => {
@@ -32,7 +34,7 @@ const models = entries.map((entry, i) => {
     slug,
     display_name: name || slug,
     description: `${name || slug} on ROMEO (dsh-romeo)`,
-    default_reasoning_level: 'high',
+    default_reasoning_level: 'max',
     supported_reasoning_levels: efforts,
     shell_type: 'unified_exec',
     visibility: 'list',
