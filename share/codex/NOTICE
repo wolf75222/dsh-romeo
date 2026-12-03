@@ -1,0 +1,5 @@
+prompt.md is Codex's default instructions for a model it has no metadata for, copied unchanged
+from openai/codex (codex-rs/models-manager/prompt.md, main of 2026-12-03), Copyright OpenAI,
+under the Apache License 2.0 (https://github.com/openai/codex/blob/main/LICENSE).
+dsh-romeo serves it in the model catalog it gives Codex (share/codex-catalog.mjs), so that Codex
+runs a ROMEO model with the same instructions as without a catalog.

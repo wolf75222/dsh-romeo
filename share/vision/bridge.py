@@ -9,6 +9,10 @@ model's request and for the vision model's.
 Each model also answers to "claude-" + its name (claude-dsh-ergo-1m), listed in /v1/models: Claude
 Desktop's third-party inference only offers models whose name looks like Claude's.
 
+Codex asks <base_url>/models?client_version=... for a catalog in its own format, which vLLM's
+OpenAI-style list is not: that request gets codex-catalog.json next to this script (written by
+dsh-romeo from share/codex-catalog.mjs), when it is there.
+
     python3 bridge.py --port 11321 --upstream http://localhost:11318 \
         --text-only dsh-ergo-1m --vision-model dsh-vision-qwen3-vl-32b
     (--vision-model -: no vision model, only the claude- names)
@@ -24,6 +28,7 @@ import collections
 import hashlib
 import json
 import logging
+import os
 
 import httpx
 import uvicorn
@@ -178,6 +183,11 @@ class Bridge:
         query = ("?" + request.url.query) if request.url.query else ""
         headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
         raw = await request.body()
+        if request.method == "GET" and path.rstrip("/").endswith("/models") and "client_version" in request.query_params:
+            catalog = os.path.join(os.path.dirname(os.path.abspath(__file__)), "codex-catalog.json")
+            if os.path.isfile(catalog):
+                with open(catalog, "rb") as f:
+                    return Response(f.read(), media_type="application/json")
         if request.method == "GET" and path.rstrip("/").endswith("/models") and self.alias:
             return await self.models(path + query, headers)
         if request.method == "POST" and path.rstrip("/").endswith(("/chat/completions", "/messages", "/responses",

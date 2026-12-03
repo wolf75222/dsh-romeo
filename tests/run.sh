@@ -530,6 +530,8 @@ cp_ergo=$DSH_ROMEO_CODEX_HOME/romeo-ergo.config.toml
 check "--codex-profile: Ergo's profile written" grep -q '^model = "dsh-ergo-1m"' "$cp_ergo"
 check "--codex-profile: DeepSeek's too" grep -q '^model = "dsh-deepseek-v4.1-flash-1017-1m"' "$DSH_ROMEO_CODEX_HOME/romeo-deepseek.config.toml"
 check "--codex-profile: the real window" grep -q '^model_context_window = 1048576' "$cp_ergo"
+check "--codex-profile: Codex's catalog from the same origin" grep -q "^model_catalog_url = \"http://127.0.0.1:$PORT/v1/models\"" "$cp_ergo"
+check "--codex-profile: the bridge tried, for Codex's catalog" has "bridge unavailable"
 check "--codex-profile: through the tunnel, Responses API" bash -c "grep -q 'base_url = \"http://127.0.0.1:$PORT/v1\"' '$cp_ergo' && grep -q 'wire_api = \"responses\"' '$cp_ergo'"
 check "--codex-profile: the key fetched by Codex, never written" bash -c "grep -q 'gateway show-key' '$cp_ergo' && ! grep -q test-key '$cp_ergo'"
 check "--codex-profile: Codex's own config untouched" grep -qx 'model = "gpt-own"' "$DSH_ROMEO_CODEX_HOME/config.toml"
@@ -557,7 +559,7 @@ check "--codex-app on twice: the first provider still kept" grep -q 'gpt-own' "$
 run --codex-app off
 check "--codex-app off: back on the model of before" bash -c "awk '/^\\[/ { exit } { print }' '$cfg' | grep -qx 'model = \"gpt-own\"'"
 check "--codex-app off: no romeo provider left current" bash -c "! grep -q '^model_provider' '$cfg'"
-check "--codex-app off: the file as before, the provider block aside" bash -c "diff <(grep -v -e '^# ' -e '^\\[model_providers.romeo' -e '^name = ' -e '^base_url' -e '^wire_api' -e '^command' -e '^args' -e '^timeout_ms' -e '^\$' '$cfg') <(grep -v '^\$' '$T/codex-orig.toml')"
+check "--codex-app off: the file as before, the provider block aside" bash -c "diff <(grep -v -e '^# ' -e '^\\[model_providers.romeo' -e '^name = ' -e '^base_url' -e '^model_catalog_url' -e '^wire_api' -e '^command' -e '^args' -e '^timeout_ms' -e '^\$' '$cfg') <(grep -v '^\$' '$T/codex-orig.toml')"
 run --codex-app off
 check "--codex-app off again: nothing to do" has "not on ROMEO"
 run --codex-app maybe
@@ -1015,6 +1017,8 @@ for f in "$ROOT/bin/dsh-romeo" "$ROOT/install.sh" "$ROOT/share/rustxng-install.s
   out=$(bash -n "$f" 2>&1); check "syntax: $(basename "$f")" test -z "$out"
 done
 out=$(node --check "$ROOT/share/usage-cost.mjs" 2>&1); check "syntax: usage-cost.mjs" test -z "$out"
+cat_out=$(node "$ROOT/share/codex-catalog.mjs" "$ROOT/share/codex/prompt.md" 'dsh-ergo-1m|Amazon-Ergo|1048576|text,image' 2>&1)
+check "codex catalog: Codex's format, the real window, images, listed, the prompt" python3 -c "import json, sys; m = json.loads(sys.argv[1])['models'][0]; sys.exit(0 if m['slug'] == 'dsh-ergo-1m' and m['context_window'] == 1048576 and m['input_modalities'] == ['text', 'image'] and m['visibility'] == 'list' and m['model_messages']['instructions_template'].startswith('You are a coding agent') else 1)" "$cat_out"
 out=$(python3 -c "import ast, sys; ast.parse(open(sys.argv[1]).read())" "$ROOT/share/vision/bridge.py" 2>&1); check "syntax: vision/bridge.py" test -z "$out"
 out=$(bash -n "$ROOT/share/vision/start.sh" 2>&1); check "syntax: vision/start.sh" test -z "$out"
 # ---------------------------------------------------------------- planning and running the jobs

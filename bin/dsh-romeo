@@ -605,11 +605,12 @@ VISION_DIR='~/.dsh-romeo/vision'
 VISION_PATTERN="[b]ridge.py --port $DSH_ROMEO_VISION_PORT "
 VISION_BRIDGE=''
 CLAUDE_DESKTOP=''  # --claude-desktop: the bridge also gives every model a claude- name
+CODEX_CATALOG=''   # --codex-profile, --codex-app: the bridge also serves Codex's model catalog
 
 # The bridge is needed for a text-only model's images, or for Claude Desktop's model names. One
 # already running in front of the same gateway is kept as the tunnel's target, so a client still
 # using it (Claude Desktop) keeps its claude- names when another dsh-romeo run needs no bridge.
-bridge_needed() { [ -n "$VISION_FICHE$CLAUDE_DESKTOP" ]; }
+bridge_needed() { [ -n "$VISION_FICHE$CLAUDE_DESKTOP$CODEX_CATALOG" ]; }
 
 reuse_vision_bridge() {
   local up=${GATEWAY%/v1}
@@ -626,6 +627,7 @@ ensure_vision_bridge() {
   if out=$(rsh "mkdir -p $VISION_DIR" 2>&1) \
      && out=$(rsh_stdin "cat > $VISION_DIR/bridge.py" <"$ROOT/share/vision/bridge.py" 2>&1) \
      && out=$(rsh_stdin "cat > $VISION_DIR/start.sh && chmod +x $VISION_DIR/start.sh" <"$ROOT/share/vision/start.sh" 2>&1) \
+     && { [ -z "$CODEX_CATALOG" ] || out=$(codex_catalog | rsh_stdin "cat > $VISION_DIR/codex-catalog.json" 2>&1); } \
      && out=$(rsh "$VISION_DIR/start.sh $args 2>&1"); then
     VISION_BRIDGE=http://localhost:$DSH_ROMEO_VISION_PORT
     GATEWAY=$VISION_BRIDGE/v1
@@ -1494,6 +1496,7 @@ model_context_window = $ctx
 [model_providers.romeo]
 name = "ROMEO (dsh-romeo)"
 base_url = "http://127.0.0.1:$PORT/v1"
+model_catalog_url = "http://127.0.0.1:$PORT/v1/models"
 wire_api = "responses"
 
 [model_providers.romeo.auth]
@@ -1548,6 +1551,12 @@ codex_app_provider() {
 # and model) become romeo and the agent's model; their earlier values are kept in
 # $CONFIG_DIR/codex-app.previous for --codex-app off, which puts them back. The app reads them at
 # start: restart it. The whole app follows (its chats remember their provider).
+# Codex's own model catalog for the agent's (and the subagents') model, served by the bridge.
+codex_catalog() {
+  node "$ROOT/share/codex-catalog.mjs" "$ROOT/share/codex/prompt.md" "$MODEL|$LABEL|$CONTEXT|$INPUT" \
+    ${SUB_MODEL:+"$SUB_MODEL|$SUB_LABEL|$SUB_CONTEXT|$SUB_INPUT"}
+}
+
 codex_conf() { printf '%s/config.toml' "${DSH_ROMEO_CODEX_HOME:-${CODEX_HOME:-$HOME/.codex}}"; }
 toml_top_get() {  # $1 file, $2 key: the top-level line of that key, empty when absent
   awk -v k="$2" '/^[[:space:]]*\[/ { exit } $0 ~ "^[[:space:]]*" k "[[:space:]]*=" { print; exit }' "$1" 2>/dev/null
@@ -2725,6 +2734,7 @@ main() {
     [ $# -eq 0 ] || die "$cmd takes no argument (got $1)" "dsh-romeo $cmd"
     preflight "$cmd"
     [ "$cmd" != --claude-desktop ] || CLAUDE_DESKTOP=1
+    case $cmd in --codex-profile | --codex-app) CODEX_CATALOG=1 ;; esac
     exec 3>&1 1>&2  # stdout is print_serve's and print_env's alone: eval "$(dsh-romeo --env)"
     prepare "$launch"
     case $cmd in
