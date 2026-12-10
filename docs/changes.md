@@ -2,6 +2,10 @@
 
 [README](../README.md) · [Usage](usage.md) · [Other clients](clients.md) · [Tuning](tuning.md) · [How it works](how-it-works.md) · [Troubleshooting](troubleshooting.md) · **Changes** · [Development](development.md)
 
+## 2026-12-10
+
+- `--launch --at HH:MM`: the models ready at that time, without staying connected. A script on the ROMEO login node ([share/at.sh](../share/at.sh)) submits the jobs your usual loading time earlier, then hands over to the watcher, whose idle stop counts from the jobs' start. `--status` shows the plan, `--stop` cancels it, and a `dsh-romeo` before the time says when the models will be ready.
+
 ## 2026-12-02
 
 - Codex with `--web on`: web search through the MCP server `romeo-web` (RustXNG on ROMEO), in the profiles and the `config.toml` block; checked on Ergo. Claude's `romeo-web` is off by default (`DSH_ROMEO_CLAUDE_MCP=ask` to be offered it). Codex's catalog offers Ergo's efforts up to `max`, the default.

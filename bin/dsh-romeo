@@ -22,6 +22,8 @@
 #                                 Qwen3-VL-32B on ROMEO (1 GPU), for every client
 #   --no-open [on|off]            dsh's Web UI without opening a browser (--open: with it again)
 #   --launch N                    N DeepSeek jobs at once (1-8), for many agents
+#   --launch --at HH:MM           the models ready at that time, launched by ROMEO's login node
+#                                 (this computer may sleep); then dsh-romeo opens them
 #
 # Other ways in
 #   dsh-romeo --desktop           a desktop app instead of the Web UI: dsh-desktop on Linux (a
@@ -459,17 +461,21 @@ jobs_of_fiches() {  # for the waiting line only: squeue's own errors would break
   for f in $FICHES; do jobs_of_fiche "$f" 2>/dev/null || true; done
 }
 
-launch_jobs() {  # $1 jobs of the agent's model, one of the subagents' and one of Whisper if they have none
-  local n=$1
+check_launch() {  # $1 jobs of the agent's model: what Slurm would refuse or keep waiting for ever
   [ -n "$ROMEO_PROJECT" ] || die "no project code (ROMEO_PROJECT in $CONFIG_DIR/config)" "$ROOT/install.sh --project r123456"
   # Slurm would keep a job over 24 h in the queue for ever, and take a typo for minutes.
   [[ $DSH_ROMEO_TIME =~ ^([0-9]{1,2}):([0-5][0-9]):([0-5][0-9])$ ]] && [ $((10#${BASH_REMATCH[1]} * 3600 + 10#${BASH_REMATCH[2]} * 60 + 10#${BASH_REMATCH[3]})) -le 86400 ] \
     && [ "$DSH_ROMEO_TIME" != 0:00:00 ] && [ "$DSH_ROMEO_TIME" != 00:00:00 ] \
     || die "DSH_ROMEO_TIME: HH:MM:SS up to 24:00:00, not '$DSH_ROMEO_TIME'" "DSH_ROMEO_TIME=08:00:00 dsh-romeo --launch"
-  check_stop
   # 32 GPUs per Kimi job, 16 per Ergo job, 60 per account: more would wait forever.
-  [ "$LABEL" != Kimi-K3.1-Pro ] || [ "$n" -eq 1 ] || die "Kimi-K3.1-Pro takes 32 GPUs: one job fits in ROMEO's 60-GPU limit" "dsh-romeo --models $DSH_ROMEO_MODELS --launch"
-  [ "$LABEL" != Amazon-Ergo ] || [ "$n" -le 3 ] || die "Amazon Ergo takes 16 GPUs: three jobs at most fit in ROMEO's 60-GPU limit" "dsh-romeo --models $DSH_ROMEO_MODELS --launch 3"
+  [ "$LABEL" != Kimi-K3.1-Pro ] || [ "$1" -eq 1 ] || die "Kimi-K3.1-Pro takes 32 GPUs: one job fits in ROMEO's 60-GPU limit" "dsh-romeo --models $DSH_ROMEO_MODELS --launch"
+  [ "$LABEL" != Amazon-Ergo ] || [ "$1" -le 3 ] || die "Amazon Ergo takes 16 GPUs: three jobs at most fit in ROMEO's 60-GPU limit" "dsh-romeo --models $DSH_ROMEO_MODELS --launch 3"
+}
+
+launch_jobs() {  # $1 jobs of the agent's model, one of the subagents' and one of Whisper if they have none
+  local n=$1
+  check_launch "$n"
+  check_stop
   JOBS=''
   [ "$LABEL" != Kimi-K3.1-Pro ] || jobs_known "$FICHE"
   if [ -n "$JOBS" ]; then
@@ -681,6 +687,8 @@ check_jobs() {  # $1: what to say, $2: the command to type next
     m=$MODEL; [ "$f" = "$FICHE" ] || m=$SUB_MODEL
     if ! model_answers "$m" && jobs=$(jobs_of_fiche "$f" 2>/dev/null) && [ -z "$jobs" ]; then
       SUBMITTED=''
+      planned_launch
+      [ -z "$PLAN_AT" ] || die "no model job yet: launch planned at $(clock_of "$PLAN_AT"), ready ~$(clock_of "$PLAN_READY")" "dsh-romeo   (from ~$(clock_of "$PLAN_READY"); dsh-romeo --launch starts them now, and the plan then adds none)"
       why_ended "$f"
       die "$1 ($f)${WHY:+: $WHY}" "${NEXT:-$2}"
     fi
@@ -1762,7 +1770,7 @@ cmd_doctor() {  # each check on one row; exit 1 if one fails. Starts nothing on 
 }
 
 cmd_completion() {  # $1: bash or zsh. Options, then the values of --models, --voice and --completion.
-  local words="--models --voice --vision --web --no-open --open --launch --desktop --claude-desktop --codex-profile --codex-app --run --serve --env --status --estimate --history --usage --clean --top --switch --stop --setup --logs --doctor --update --completion --version --help"
+  local words="--models --voice --vision --web --no-open --open --launch --at --desktop --claude-desktop --codex-profile --codex-app --run --serve --env --status --estimate --history --usage --clean --top --switch --stop --setup --logs --doctor --update --completion --version --help"
   case ${1:-} in
     bash | zsh) ;;
     *) die "--completion takes bash or zsh" 'eval "$(dsh-romeo --completion zsh)"   # in ~/.zshrc' ;;
@@ -1834,6 +1842,8 @@ cmd_status() {
     *' relay '*) status_row "" "" "" "${D}last: $(label_of "$(awk '{ print $3 }' <<<"$wlog")") relayed at $(clock_of "${wlog%% *}"), job $(awk '{ print $5 }' <<<"$wlog")${N}" ;;
     *' no-relay '*) status_row "" "" "" "${Y}no relay for $(label_of "$(awk '{ print $3 }' <<<"$wlog")")${N}: $(cut -d' ' -f5- <<<"$wlog")" ;;
   esac
+  planned_launch
+  [ -z "$PLAN_AT" ] || status_row launch planned "$G" "submitted at $(clock_of "$PLAN_AT"), ready ~$(clock_of "$PLAN_READY") ${D}(dsh-romeo --stop cancels it)${N}"
   printf '  %s%-25s %-8s %-8s %-5s %s%s\n' "$D" MODEL JOB STATE NODES TIME "$N" >&2
   for f in $FICHES; do
     if ! jobs=$(jobs_of_fiche "$f"); then
@@ -2365,6 +2375,10 @@ cmd_stop() {  # the jobs of every dsh-romeo model, also those of a choice of mod
   fi
   rsh "pkill -u \$USER -f '$VISION_PATTERN'" && say "vision bridge stopped"
   rsh "[ ! -d ~/.dsh-romeo ] || echo stopped > ~/.dsh-romeo/watch.gen" 2>/dev/null || true  # the watcher ends
+  planned_launch
+  if [ -n "$PLAN_AT" ]; then
+    rsh "echo stopped > ~/.dsh-romeo/at.gen; rm -f ~/.dsh-romeo/at.plan" 2>/dev/null && say "planned launch cancelled ${D}($(clock_of "$PLAN_AT"))${N}"
+  fi
   disconnect
   stop_voice_watch
   rm -f "$CTL.target" "$CTL.voice" "$VOICE_KEY_FILE" "$CONFIG_DIR/desktop.key-sum"
@@ -2519,6 +2533,66 @@ start_watch() {
   else
     say "${Y}no watcher on ROMEO${N} ${D}($(printf '%s\n' "$out" | tail -1)): no idle stop, no relay${N}"
   fi
+}
+
+# --launch --at HH:MM: the models ready at that time (today, else tomorrow), without staying
+# connected. share/at.sh waits on the ROMEO login node, launches the jobs (their usual loading time
+# before, from --history, plus 2 min) and starts the watcher; this computer may sleep meanwhile.
+# Then a dsh-romeo opens dsh as on a running job. One plan at a time: a new one replaces it,
+# --stop cancels it.
+at_epoch() {  # $1 "8:30", "08:30", "8h30" or "8h": the next such time, as an epoch
+  local h m now since
+  [[ $1 =~ ^([0-9]{1,2})[:h]([0-5][0-9])?$ ]] && [ "$((10#${BASH_REMATCH[1]}))" -le 23 ] \
+    || die "--at takes a time of day, HH:MM, not '$1'" "dsh-romeo --launch --at 8:30"
+  h=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]:-0}))
+  now=$(date +%s)
+  since=$((10#$(date +%H) * 3600 + 10#$(date +%M) * 60 + 10#$(date +%S)))  # since midnight
+  local t=$((now - since + h * 3600 + m * 60))
+  [ "$t" -gt "$now" ] || t=$((t + 86400))
+  echo "$t"
+}
+
+cmd_at() {  # $1 the time, $2 jobs of the agent's model. AT_NOW=1: too close, launch now instead
+  local ready start lead=0 hist f gen out
+  ready=$(at_epoch "$1")
+  connect
+  ensure_gateway
+  sync_fiches
+  read_fiches
+  check_launch "$2"
+  check_weights "$FICHE" "$WEIGHTS" "$LABEL"
+  [ -z "$SUB_FICHE" ] || check_weights "$SUB_FICHE" "$SUB_WEIGHTS" "$SUB_LABEL"
+  hist=$(history_lines 30 2>/dev/null || true)
+  for f in $FICHES; do load_of "$f" <<<"$hist"; [ "$LOAD" -le "$lead" ] || lead=$LOAD; done
+  start=$((ready - lead - 120))
+  if [ "$start" -le $(($(date +%s) + 60)) ]; then
+    say "${Y}$(clock_of "$ready") is too close to plan${N} ${D}($LABEL loads in ~$(dur_of "$lead"))${N}: launching now"
+    AT_NOW=1
+    return 0
+  fi
+  [[ $DSH_ROMEO_RELAY_BEFORE =~ ^[1-9][0-9]*$ ]] || DSH_ROMEO_RELAY_BEFORE=40
+  gen="$(date +%s)-$$"
+  # shellcheck disable=SC2086  # the fiches, one argument each
+  out=$(rsh_stdin "mkdir -p ~/.dsh-romeo && cat > ~/.dsh-romeo/at.sh" <"$ROOT/share/at.sh" 2>&1 \
+    && rsh_stdin "cat > ~/.dsh-romeo/watch.sh" <"$ROOT/share/watch.sh" 2>&1 \
+    && rsh "echo $(printf '%q ' "$gen" "$start" "$ready") $FICHES > ~/.dsh-romeo/at.plan || exit 1; nohup setsid bash ~/.dsh-romeo/at.sh $(printf '%q ' "$ROMEOLLMTOOL" "$ROMEO_PROJECT" "$DSH_ROMEO_TIME" "$start" "$2" "$gen" "$DSH_ROMEO_IDLE_STOP" "$DSH_ROMEO_RELAY" "$DSH_ROMEO_RELAY_BEFORE") $FICHES >/dev/null 2>&1 </dev/null & echo started" 2>&1) \
+    || die "cannot plan the launch on ROMEO: $(printf '%s\n' "$out" | tail -1)" "dsh-romeo --launch   (now)"
+  say "launch planned ${D}($LABEL${SUB_LABEL:+ + $SUB_LABEL}, $DSH_ROMEO_TIME)${N}: submitted at $(clock_of "$start") on ROMEO, ${G}ready ~$(clock_of "$ready")${N}"
+  note "planned on the ROMEO login node: this computer may sleep or go offline meanwhile"
+  note "the queue can add a wait when ROMEO is busy: dsh-romeo --estimate says how long now"
+  note "then: dsh-romeo (or --desktop, --run ...) opens it · dsh-romeo --status shows the plan · dsh-romeo --stop cancels it"
+}
+
+# The planned launch still to come: PLAN_AT, PLAN_READY (epochs), empty when none. A plan past
+# its time by 10 min whose jobs were not submitted (a login node restarted) counts as none.
+planned_launch() {
+  local plan cur g a r
+  PLAN_AT='' PLAN_READY=''
+  plan=$(rsh "cat ~/.dsh-romeo/at.plan 2>/dev/null; echo; cat ~/.dsh-romeo/at.gen 2>/dev/null" 2>/dev/null) || return 0
+  cur=$(sed -n '3p' <<<"$plan")
+  read -r g a r _ <<<"$(sed -n '1p' <<<"$plan")"
+  [ -n "${g:-}" ] && [ "$g" = "$cur" ] && [[ ${a:-} =~ ^[0-9]+$ ]] && [ $(($(date +%s) - a)) -lt 600 ] || return 0
+  PLAN_AT=$a PLAN_READY=$r
 }
 
 # What the dsh-romeo-status plugin reads (its badge in dsh): the SSH connection to ask ROMEO
@@ -2693,7 +2767,7 @@ update_offer() {
 
 main() {
   case "${1:-}" in -h | --help | -V | --version | --completion | --update | --env | --serve | headless) ;; *) update_offer "$@" ;; esac
-  local launch=0 cmd=''
+  local launch=0 cmd='' at=''
   # --models, --voice, --web, --no-open, --launch [N] and --serve, --env, --desktop in any order;
   # then a command and its own arguments (--run CMD ..., a dsh profile ...).
   while [ $# -gt 0 ]; do
@@ -2728,6 +2802,10 @@ main() {
         launch=1
         if [[ "${1:-}" =~ ^[0-9]+$ ]]; then launch=$1; shift; fi
         [ "$launch" -ge 1 ] && [ "$launch" -le 8 ] || die "--launch takes 1 to 8 jobs, not $launch" "dsh-romeo --launch 2" ;;
+      --at)
+        [ $# -ge 2 ] || die "--at takes a time of day, HH:MM" "dsh-romeo --launch --at 8:30"
+        at=$2
+        shift 2 ;;
       --serve | --env | --desktop | --switch | --claude-desktop | --codex-profile)
         [ -z "$cmd" ] || [ "$cmd" = "$1" ] || die "$cmd and $1 do not combine" "dsh-romeo $1"
         cmd=$1
@@ -2742,6 +2820,14 @@ main() {
     esac
   done
   resolve_models
+  if [ -n "$at" ]; then
+    [ -z "$cmd" ] && [ $# -eq 0 ] || die "--at only plans the launch: then dsh-romeo${cmd:+ $cmd} opens it" "dsh-romeo --launch --at $at"
+    [ "$launch" -ge 1 ] || launch=1
+    at_epoch "$at" >/dev/null   # a wrong time before anything is done on ROMEO
+    AT_NOW=''
+    cmd_at "$at" "$launch"
+    [ -n "$AT_NOW" ] || exit 0   # planned; else too close: an ordinary --launch, now
+  fi
   if [ -n "$cmd" ]; then
     [ $# -eq 0 ] || die "$cmd takes no argument (got $1)" "dsh-romeo $cmd"
     preflight "$cmd"

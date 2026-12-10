@@ -54,6 +54,7 @@ Host romeo
 | `dsh-romeo headless "run the tests and fix them"` | one task, the answer printed on stdout: for scripts |
 | `dsh-romeo web --port 3000` | any dsh profile and argument pass through |
 | `dsh-romeo --launch 3` | three jobs: the gateway spreads the agents over them |
+| `dsh-romeo --launch --at 8:30` | the models ready at 8:30 (today, else tomorrow; also `8h30`), without staying connected: a small script on the ROMEO login node ([share/at.sh](../share/at.sh)) submits the jobs your usual loading time earlier (from `--history`, plus 2 min), so this computer may sleep meanwhile. At 8:30, `dsh-romeo` (or `--desktop`, `--run ...`) opens them as on any running job; before then it says when they will be ready. The idle stop counts from the jobs' start: planned jobs nobody uses still stop. ROMEO's queue can add a wait when it is busy (`--estimate` says how long now). `--status` shows the plan, `--stop` cancels it, a new `--at` replaces it; a fiche that already has a job by then gets none. A time less than the loading time away launches now |
 | `dsh-romeo --run CMD [ARGS]` | another client instead of dsh: see [Other clients](clients.md) |
 | `dsh-romeo --serve` | only the model and the tunnel, then it prints the endpoint and returns |
 | `eval "$(dsh-romeo --env)"` | the endpoint and the key as variables of this shell |
