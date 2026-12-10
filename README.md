@@ -39,6 +39,7 @@ Options go before the command and are remembered for the next runs:
 - `--voice on`: dsh's microphone button, transcribed by Whisper on ROMEO.
 - `--web on`: web search in dsh, through RustXNG on the ROMEO login node (nothing to install on your computer).
 - `--no-open`: dsh's Web UI without opening a browser (the URL is still printed; `--open` opens it again).
+- `--launch --at 8:30`: the models ready at 8:30, launched by the ROMEO login node at the right time (this computer may sleep meanwhile); then `dsh-romeo` opens dsh on them.
 
 All models take images: paste a screenshot or attach a picture in dsh, nothing to turn on (Ergo's are described by Qwen3-VL).
 

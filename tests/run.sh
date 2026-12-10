@@ -21,6 +21,7 @@ export ROMEOLLMTOOL_PYTHON=$T/no-such-python
 unset DSH_ROMEO_FICHE DSH_ROMEO_SEARXNG_URL DSH_ROMEO_EFFORT DSH_ROMEO_TIME
 # The watcher (share/watch.sh) is tested on its own below: the starts of the other tests run none.
 export DSH_ROMEO_IDLE_STOP=off DSH_ROMEO_RELAY=off DSH_ROMEO_WATCH_SECONDS=1 DSH_ROMEO_TOP_SECONDS=1
+export DSH_ROMEO_AT_SECONDS=1   # a planned launch (share/at.sh) checks every second for --stop
 # Never the real Claude Desktop or Claude Code configs.
 export DSH_ROMEO_CLAUDE_DESKTOP_CONFIG=$T/claude-desktop-unused.json DSH_ROMEO_CLAUDE_BIN='' DSH_ROMEO_CLAUDE_MCP=no
 export DSH_ROMEO_CODEX_HOME=$T/codex-home   # never the real ~/.codex
@@ -1062,7 +1063,7 @@ check "--help: what to run when something is wrong" has "dsh-romeo --doctor"
 run --doctor
 check "--doctor: the weights checked" has "weights .*ok .*DeepSeek-V4.1-Flash-1017"
 
-for f in "$ROOT/bin/dsh-romeo" "$ROOT/install.sh" "$ROOT/share/rustxng-install.sh" "$ROOT"/share/{estimate,maint,history,clean,top,watch}.sh "$ROOT/share/optional-plugins.sh" "$ROOT/share/gateway/start.sh" "$HERE/run.sh" "$SKILL/scripts/env.sh"; do
+for f in "$ROOT/bin/dsh-romeo" "$ROOT/install.sh" "$ROOT/share/rustxng-install.sh" "$ROOT"/share/{estimate,maint,history,clean,top,watch,at}.sh "$ROOT/share/optional-plugins.sh" "$ROOT/share/gateway/start.sh" "$HERE/run.sh" "$SKILL/scripts/env.sh"; do
   out=$(bash -n "$f" 2>&1); check "syntax: $(basename "$f")" test -z "$out"
 done
 out=$(node --check "$ROOT/share/usage-cost.mjs" 2>&1); check "syntax: usage-cost.mjs" test -z "$out"
@@ -1250,6 +1251,63 @@ check "--launch: the watcher started" has "watcher on ROMEO: stops the jobs afte
 check "--launch: status.json for the badge" grep -q '"idle":"45"' "$DSH_ROMEO_CONFIG_DIR/status.json"
 check "--launch: status.json, the loading time" grep -q '"load":480' "$DSH_ROMEO_CONFIG_DIR/status.json"
 run --stop
+
+# The planned launch (share/at.sh): waits until its time, launches, hands over to the watcher.
+atl() { HOME=$FAKE_ROMEO_HOME USER=demo bash "$ROOT/share/at.sh" "$FAKE/romeollmtool" r000000 08:00:00 "$@"; }
+rm -f "$FAKE_ROMEO_STATE/jobs" "$FAKE_ROMEO_HOME/.dsh-romeo/at.log"
+echo "p1 0 0 $DS" >"$FAKE_ROMEO_HOME/.dsh-romeo/at.plan"
+start=$(date +%s)
+atl $((start + 2)) 1 p1 off off 40 "$DS" dsh-whisper-large-v3-turbo >/dev/null 2>&1
+check "planned launch: waits until its time" test $(($(date +%s) - start)) -ge 1
+check "planned launch: the agent's job launched" grep -q " at $DS 9" "$FAKE_ROMEO_HOME/.dsh-romeo/at.log"
+check "planned launch: one job of each other fiche" grep -q " at dsh-whisper-large-v3-turbo 9" "$FAKE_ROMEO_HOME/.dsh-romeo/at.log"
+check "planned launch: the plan removed once done" test ! -e "$FAKE_ROMEO_HOME/.dsh-romeo/at.plan"
+atl $(($(date +%s) - 1)) 2 p2 off off 40 "$DS" >/dev/null 2>&1
+check "planned launch: a fiche with a job gets none (a --launch meanwhile)" test "$(grep -c " at $DS " "$FAKE_ROMEO_HOME/.dsh-romeo/at.log")" = 1
+rm -f "$FAKE_ROMEO_STATE/jobs"; : >"$FAKE_ROMEO_HOME/.dsh-romeo/at.log"
+( atl $(($(date +%s) + 3)) 1 p3 off off 40 "$DS" >/dev/null 2>&1 & )
+sleep 1; echo stopped >"$FAKE_ROMEO_HOME/.dsh-romeo/at.gen"; sleep 3.5
+check "planned launch: --stop (or a newer plan) ends it, nothing launched" test ! -s "$FAKE_ROMEO_HOME/.dsh-romeo/at.log"
+( atl $(($(date +%s) - 1)) 1 p4 45 off 40 "$DS" >/dev/null 2>&1 & )
+for _ in $(seq 1 30); do [ "$(cat "$FAKE_ROMEO_HOME/.dsh-romeo/watch.gen" 2>/dev/null)" = p4 ] && break; sleep 0.2; done
+check "planned launch: the watcher takes over, its idle stop from the jobs' start" grep -qx p4 "$FAKE_ROMEO_HOME/.dsh-romeo/watch.gen"
+echo stopped >"$FAKE_ROMEO_HOME/.dsh-romeo/watch.gen"
+rm -f "$FAKE_ROMEO_STATE/jobs"
+
+# dsh-romeo --launch --at: planned on ROMEO, nothing submitted now, dsh not opened.
+later=$(python3 -c 'import time; print(time.strftime("%H:%M", time.localtime(time.time() + 3 * 3600)))')
+rm -f "$FAKE_ROMEO_STATE/dsh-call"
+run --launch --at "$later"
+check "--at: planned" has "launch planned .*ready ~$later"
+check "--at: the submission time, its loading time before" has "submitted at [0-9:]* on ROMEO"
+check "--at: no job now" test ! -s "$FAKE_ROMEO_STATE/jobs"
+check "--at: dsh not opened" test ! -e "$FAKE_ROMEO_STATE/dsh-call"
+check "--at: the plan on ROMEO" grep -q " $DS" "$FAKE_ROMEO_HOME/.dsh-romeo/at.plan"
+check "--at: exit 0" test "$code" = 0
+run --status
+check "--status: the planned launch" has "launch  *planned  *submitted at [0-9:]*, ready ~$later"
+run headless x
+check "start before the plan's time: says when, not 'no model job'" has "no model job yet: launch planned at [0-9:]*, ready ~$later"
+run --stop
+check "--stop: the plan cancelled" has "planned launch cancelled"
+check "--stop: no plan left" test ! -e "$FAKE_ROMEO_HOME/.dsh-romeo/at.plan"
+run --status
+check "--status: no plan after --stop" lacks "planned"
+run --at 8h30 --launch
+check "--at 8h30: understood, --launch implied" has "launch planned"
+run --stop
+run --launch --at 25:00
+check "--at: a wrong time refused" has "--at takes a time of day, HH:MM, not '25:00'"
+check "--at: a wrong time, nothing planned" test ! -e "$FAKE_ROMEO_HOME/.dsh-romeo/at.plan"
+run --launch --at "$later" --desktop
+check "--at with --desktop: refused, says what then" has "--at only plans the launch: then dsh-romeo --desktop opens it"
+soon=$(python3 -c 'import time; print(time.strftime("%H:%M", time.localtime(time.time() + 120)))')
+run --launch --at "$soon" headless x
+check "--at with a command: refused" has "--at only plans the launch"
+run --launch --at "$soon"
+check "--at too close: launched now" has "is too close to plan"
+check "--at too close: the job submitted" has "model job 9[0-9]* submitted"
+run --stop
 check "--stop: the watcher told to end" grep -qx stopped "$FAKE_ROMEO_HOME/.dsh-romeo/watch.gen"
 DSH_ROMEO_IDLE_STOP=soon run --launch
 check "--launch: a wrong DSH_ROMEO_IDLE_STOP said" has "DSH_ROMEO_IDLE_STOP: minutes or off, not 'soon'"
@@ -1307,7 +1365,7 @@ rm -f "$FAKE_ROMEO_STATE/jobs"
 out=$(node "$ROOT/share/plugins/dsh-romeo-status/test/describe.test.mjs" 2>&1); check "dsh-romeo-status: its tests" has "passed"
 
 if command -v shellcheck >/dev/null; then
-  out=$(shellcheck -S warning "$ROOT/bin/dsh-romeo" "$ROOT"/share/{estimate,maint,history,clean,top,watch}.sh "$ROOT/install.sh" "$ROOT/share/optional-plugins.sh" "$ROOT/share/gateway/start.sh" 2>&1); check "shellcheck" test -z "$out"
+  out=$(shellcheck -S warning "$ROOT/bin/dsh-romeo" "$ROOT"/share/{estimate,maint,history,clean,top,watch,at}.sh "$ROOT/install.sh" "$ROOT/share/optional-plugins.sh" "$ROOT/share/gateway/start.sh" 2>&1); check "shellcheck" test -z "$out"
   out=$(shellcheck -S warning -s bash "$SKILL/scripts/env.sh" 2>&1); check "shellcheck: skill env.sh" test -z "$out"
 fi
 
