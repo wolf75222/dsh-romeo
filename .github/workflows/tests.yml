@@ -29,9 +29,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - name: shellcheck (macOS)
-        if: runner.os == 'macOS'
-        run: brew install shellcheck
+      # One shellcheck everywhere, not whatever apt or Homebrew has that day: a new release adds
+      # checks (0.12 added SC2337), which belongs in its own change, not in a red unrelated run.
+      - name: shellcheck 0.11.0
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) f=linux.x86_64 sum=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 ;;
+            macOS-ARM64) f=darwin.aarch64 sum=56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79 ;;
+            *) echo "no pinned shellcheck for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP"
+          curl -fsSLo sc.tar.xz "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.$f.tar.xz"
+          echo "$sum  sc.tar.xz" | shasum -a 256 -c -
+          tar -xJf sc.tar.xz
+          mkdir -p "$RUNNER_TEMP/bin" && mv shellcheck-v0.11.0/shellcheck "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
       - name: tools
         run: |
           bash --version | head -1

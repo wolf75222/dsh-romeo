@@ -40,6 +40,35 @@ check() {  # check "name" condition...
 has() { grep -q -- "$1" <<<"$out"; }
 lacks() { ! grep -q -- "$1" <<<"$out"; }
 run() { out=$("$ROOT/bin/dsh-romeo" "$@" 2>&1); code=$?; }
+# answer TEXT CMD...: CMD in a pseudo-terminal; TEXT is typed once it asks "Install it now?" (not
+# after a fixed delay: a slow machine asks later). Prints what CMD wrote; gives up after 120 s.
+answer() {
+  python3 - "$@" <<'EOF'
+import os, pty, select, sys, time
+text, cmd = sys.argv[1].encode() + b"\n", sys.argv[2:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(cmd[0], cmd)
+out, sent, end = b"", False, time.time() + 120
+while time.time() < end:
+    if not select.select([fd], [], [], 1)[0]:
+        continue
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+    if not sent and b"Install it now?" in out:
+        os.write(fd, text)
+        sent = True
+else:
+    os.kill(pid, 9)
+os.waitpid(pid, 0)
+sys.stdout.write(out.decode(errors="replace"))
+EOF
+}
 
 echo "dsh-romeo offline tests"
 
@@ -897,13 +926,13 @@ check "--update: local changes stop it" has "has local changes"
 if [ "$(uname)" = Darwin ]; then
   git -C "$U/clone" checkout -q README.md
   echo again >"$U/other/NEWS"; G -C "$U/other" commit -qam again; git -C "$U/other" push -q origin HEAD:main 2>/dev/null
-  out=$( (sleep 8; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$(DSH_ROMEO_CONFIG_DIR=$T/upd-conf answer n "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: an update is offered" has "an update is available"
   check "start: no by default, nothing installed" has "later: dsh-romeo --update"
-  out=$( (sleep 8; printf 'y\n') | DSH_ROMEO_INSTALL=true DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$(DSH_ROMEO_INSTALL=true DSH_ROMEO_CONFIG_DIR=$T/upd-conf answer y "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: yes updates" has "dsh-romeo updated to"
   check "start: and it is the latest" test "$(git -C "$U/clone" rev-parse HEAD)" = "$(git -C "$U/clone" rev-parse origin/main)"
-  out=$( (sleep 8; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$(DSH_ROMEO_CONFIG_DIR=$T/upd-conf answer n "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: up to date, nothing asked" bash -c "! grep -q 'an update is available' <<<\"\$1\"" _ "$out"
 fi
 check "--update: --help lists it" bash -c "'$ROOT/bin/dsh-romeo' --help 2>&1 | grep -q -- '--update'"
