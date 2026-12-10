@@ -785,6 +785,16 @@ echo gpt >"$DSH_ROMEO_CONFIG_DIR/models"
 run --stop
 check "invalid remembered --models: --stop still works" has "model job .* stopped"
 check "invalid remembered --models: forgotten" test ! -e "$DSH_ROMEO_CONFIG_DIR/models"
+check "invalid remembered --models: said" has "remembered --models gpt is not valid: forgotten"
+# The other remembered options, the same way (and the environment's value wins over the file).
+had=$(cat "$DSH_ROMEO_CONFIG_DIR/web" 2>/dev/null || true)
+echo maybe >"$DSH_ROMEO_CONFIG_DIR/web"
+out=$(DSH_ROMEO_WEB=off "$ROOT/bin/dsh-romeo" --status 2>&1)
+check "invalid remembered --web, the environment set: left alone" grep -qx maybe "$DSH_ROMEO_CONFIG_DIR/web"
+out=$(env -u DSH_ROMEO_WEB "$ROOT/bin/dsh-romeo" --status 2>&1)
+check "invalid remembered --web: said" has "remembered --web maybe is not valid: forgotten"
+check "invalid remembered --web: forgotten" test ! -e "$DSH_ROMEO_CONFIG_DIR/web"
+[ -z "$had" ] || printf '%s\n' "$had" >"$DSH_ROMEO_CONFIG_DIR/web"
 DSH_ROMEO_VOICE_PORT=$PORT run --voice on --launch headless "voice"
 run --voice off headless "no voice"
 check "voice off: no Whisper key left" test ! -e "$DSH_ROMEO_CONFIG_DIR/whisper.key"
