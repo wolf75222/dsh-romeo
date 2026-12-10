@@ -136,6 +136,13 @@ echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|FAILED|2026-11-06T14:2
 printf '%s\n' "ValueError: Free memory on device cuda:0 (73.82/95.0 GiB) on startup is less than desired" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run --status
 check "status: a failed last job and why" has "failed .*14:26: a GPU had only 73.82/95.0 GiB free at start"
+# Two GPUs short of memory: the first figures only, on one line (also with Bash 3.2).
+printf '%s\n' "ValueError: Free memory on device cuda:0 (73.82/95.0 GiB) on startup is less than desired" \
+  "ValueError: Free memory on device cuda:1 (70.10/95.0 GiB) on startup is less than desired" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
+run --status
+check "status: two GPUs short of memory, the first figures" has "a GPU had only 73.82/95.0 GiB free at start"
+check "status: two GPUs short of memory, not both" lacks "70.10/95.0"
+printf '%s\n' "ValueError: Free memory on device cuda:0 (73.82/95.0 GiB) on startup is less than desired" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run headless x
 check "start after a failed job: says why" has "no model job on ROMEO (dsh-deepseek-v4.1-flash-1017-1m): a GPU had only 73.82/95.0 GiB free"
 check "start after a failed job: what to type" has "next: dsh-romeo --launch   (another node"

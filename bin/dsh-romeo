@@ -710,7 +710,8 @@ why_ended() {
   case $hits in
     *"Free memory on device"*)
       quote=$(grep -oE '[0-9.]+/[0-9.]+ GiB' <<<"$hits") || true
-      WHY="a GPU had only ${quote%%$'\n'*} free at start (memory an earlier job left on $nodes)"
+      quote=${quote%%$'\n'*}  # the first; not inside "..." (Bash 3.2 would keep the $'\n' as is)
+      WHY="a GPU had only $quote free at start (memory an earlier job left on $nodes)"
       NEXT="dsh-romeo --launch   (another node; dsh-romeo --setup first installs the clean-up that frees it)" ;;
     *"No available memory for the cache blocks"*)
       WHY="no GPU memory left for the KV cache after the weights"
