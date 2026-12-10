@@ -1,0 +1,54 @@
+# Offline tests (tests/run.sh: bin/dsh-romeo against a fake ROMEO, the plugins' own tests,
+# shellcheck) on Linux and macOS. Node.js 22 and 24 cover both sides of dsh 0.2.2's Node.js 24.9
+# requirement in --doctor. No network to ROMEO, no GPU, no secret.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: ${{ matrix.os }}, Node.js ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      # One shellcheck everywhere, not whatever apt or Homebrew has that day: a new release adds
+      # checks (0.12 added SC2337), whose fixes belong in its own change, not in a red unrelated run.
+      - name: shellcheck 0.12.0
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) f=linux.x86_64 sum=28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754 ;;
+            macOS-ARM64) f=darwin.aarch64 sum=4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a ;;
+            *) echo "no pinned shellcheck for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP"
+          curl -fsSLo sc.tar.xz "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.$f.tar.xz"
+          echo "$sum  sc.tar.xz" | shasum -a 256 -c -
+          tar -xJf sc.tar.xz
+          mkdir -p "$RUNNER_TEMP/bin" && mv shellcheck-v0.12.0/shellcheck "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - name: tools
+        run: |
+          bash --version | head -1
+          node --version
+          python3 --version
+          shellcheck --version | sed -n 2p
+      - name: tests/run.sh
+        run: tests/run.sh

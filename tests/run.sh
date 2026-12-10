@@ -40,6 +40,35 @@ check() {  # check "name" condition...
 has() { grep -q -- "$1" <<<"$out"; }
 lacks() { ! grep -q -- "$1" <<<"$out"; }
 run() { out=$("$ROOT/bin/dsh-romeo" "$@" 2>&1); code=$?; }
+# answer TEXT CMD...: CMD in a pseudo-terminal; TEXT is typed once it asks "Install it now?" (not
+# after a fixed delay: a slow machine asks later). Prints what CMD wrote; gives up after 120 s.
+answer() {
+  python3 - "$@" <<'EOF'
+import os, pty, select, sys, time
+text, cmd = sys.argv[1].encode() + b"\n", sys.argv[2:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(cmd[0], cmd)
+out, sent, end = b"", False, time.time() + 120
+while time.time() < end:
+    if not select.select([fd], [], [], 1)[0]:
+        continue
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+    if not sent and b"Install it now?" in out:
+        os.write(fd, text)
+        sent = True
+else:
+    os.kill(pid, 9)
+os.waitpid(pid, 0)
+sys.stdout.write(out.decode(errors="replace"))
+EOF
+}
 
 echo "dsh-romeo offline tests"
 
@@ -107,6 +136,13 @@ echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|FAILED|2026-11-06T14:2
 printf '%s\n' "ValueError: Free memory on device cuda:0 (73.82/95.0 GiB) on startup is less than desired" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run --status
 check "status: a failed last job and why" has "failed .*14:26: a GPU had only 73.82/95.0 GiB free at start"
+# Two GPUs short of memory: the first figures only, on one line (also with Bash 3.2).
+printf '%s\n' "ValueError: Free memory on device cuda:0 (73.82/95.0 GiB) on startup is less than desired" \
+  "ValueError: Free memory on device cuda:1 (70.10/95.0 GiB) on startup is less than desired" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
+run --status
+check "status: two GPUs short of memory, the first figures" has "a GPU had only 73.82/95.0 GiB free at start"
+check "status: two GPUs short of memory, not both" lacks "70.10/95.0"
+printf '%s\n' "ValueError: Free memory on device cuda:0 (73.82/95.0 GiB) on startup is less than desired" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run headless x
 check "start after a failed job: says why" has "no model job on ROMEO (dsh-deepseek-v4.1-flash-1017-1m): a GPU had only 73.82/95.0 GiB free"
 check "start after a failed job: what to type" has "next: dsh-romeo --launch   (another node"
@@ -114,6 +150,19 @@ echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|TIMEOUT|2026-11-06T14:
 : >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run headless x
 check "start after a timed-out job: says so" has "it reached its time limit"
+# A failed job whose log holds none of the lines quoted after Slurm's state (no NCCL, Address,
+# No such file): an empty grep must not end --status under set -e and pipefail.
+echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|FAILED|2026-11-06T14:26:49|romeo-a031|1:0" >"$FAKE_ROMEO_STATE/sacct"
+run --status
+check "status: a failed job, nothing in its log: Slurm's state" has "failed .*14:26: Slurm says FAILED, exit 1:0"
+check "status: a failed job, nothing in its log: the jobs listed" has "DeepSeek-V4.1-Flash-1017  *-  *"
+check "status: a failed job, nothing in its log: exit 0" test "$code" = 0
+printf '%s\n' "RuntimeError: Engine core initialization failed. See root cause above." >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
+run --status
+check "status: a failed job, an unquoted hit: Slurm's state alone" has "Slurm says FAILED, exit 1:0\$"
+printf '%s\n' "torch.distributed.DistBackendError: NCCL error in: ProcessGroupNCCL.cpp:1970" "RuntimeError: Engine core initialization failed." >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
+run --status
+check "status: a failed job, NCCL in its log: quoted" has "Slurm says FAILED, exit 1:0: NCCL error"
 echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|CANCELLED by 0|2026-11-06T12:48:01|romeo-a031|0:0" >"$FAKE_ROMEO_STATE/sacct"
 printf '%s\n' "INFO Free memory on device cuda:0 (91.3/95.0 GiB) on startup. Desired GPU memory utilization is (0.88, 83.6 GiB)" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run --status
@@ -458,10 +507,19 @@ check "stored ROMEO_LLM_KEY removed" bash -c "! grep -q ROMEO_LLM_KEY '$T/dsh-st
 check "other stored keys kept" grep -q "OTHER_KEY: keep-me" "$T/dsh-store/.credentials.yaml"
 check "removal said" has "removed a ROMEO_LLM_KEY"
 
-run --doctor
+# A dsh before 0.2.2 asks for no newer Node.js: "all good" does not depend on this computer's Node.
+FAKE_DSH_VERSION=0.2.1 run --doctor
 check "--doctor: all good" has "doctor: all good"
 check "--doctor: the fiche checked" has "fiche .*ok .*dsh-deepseek-v4.1-flash-1017-1m"
 check "--doctor: exit 0" test "$code" = 0
+# dsh 0.2.2 and later need Node.js 24.9: the row follows the Node.js running the tests (CI runs both).
+FAKE_DSH_VERSION=0.2.2 run --doctor
+if node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 24 || (a == 24 && b >= 9) ? 0 : 1)'; then
+  check "--doctor: dsh 0.2.2 on Node.js 24.9+, ok" has "dsh  *ok  *0.2.2"
+else
+  check "--doctor: dsh 0.2.2 on an older Node.js, failed" has "dsh  *failed  *0.2.2 needs Node.js 24.9 or later"
+  check "--doctor: dsh 0.2.2 on an older Node.js, exit 1" test "$code" != 0
+fi
 ROMEO_PROJECT= run --doctor
 check "--doctor without a project: fails and says so" bash -c "[ $code != 0 ] && grep -q 'project .*failed' <<<\"\$1\"" _ "$out"
 FAKE_ROMEO_UNREACHABLE=1 DSH_ROMEO_SOCKET=$T/other.sock run --doctor
@@ -888,13 +946,13 @@ check "--update: local changes stop it" has "has local changes"
 if [ "$(uname)" = Darwin ]; then
   git -C "$U/clone" checkout -q README.md
   echo again >"$U/other/NEWS"; G -C "$U/other" commit -qam again; git -C "$U/other" push -q origin HEAD:main 2>/dev/null
-  out=$( (sleep 8; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$(DSH_ROMEO_CONFIG_DIR=$T/upd-conf answer n "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: an update is offered" has "an update is available"
   check "start: no by default, nothing installed" has "later: dsh-romeo --update"
-  out=$( (sleep 8; printf 'y\n') | DSH_ROMEO_INSTALL=true DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$(DSH_ROMEO_INSTALL=true DSH_ROMEO_CONFIG_DIR=$T/upd-conf answer y "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: yes updates" has "dsh-romeo updated to"
   check "start: and it is the latest" test "$(git -C "$U/clone" rev-parse HEAD)" = "$(git -C "$U/clone" rev-parse origin/main)"
-  out=$( (sleep 8; printf 'n\n') | DSH_ROMEO_CONFIG_DIR=$T/upd-conf script -q /dev/null "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
+  out=$(DSH_ROMEO_CONFIG_DIR=$T/upd-conf answer n "$U/clone/bin/dsh-romeo" --status 2>&1 | tr -d '\r')
   check "start: up to date, nothing asked" bash -c "! grep -q 'an update is available' <<<\"\$1\"" _ "$out"
 fi
 check "--update: --help lists it" bash -c "'$ROOT/bin/dsh-romeo' --help 2>&1 | grep -q -- '--update'"
