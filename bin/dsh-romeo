@@ -73,45 +73,28 @@ VISION_ENV=${DSH_ROMEO_VISION:-}
 WEB_ENV=${DSH_ROMEO_WEB:-}
 # shellcheck source=/dev/null
 [ -f "$CONFIG_DIR/config" ] && . "$CONFIG_DIR/config"
-# The last --models, kept until the next one; then the environment, the config file, deepseek.
-MODELS_FILE=$CONFIG_DIR/models
-# A remembered value this version does not know (an older or edited file) is dropped, not fatal:
-# it would block every command, --stop included.
-if [ -z "$MODELS_ENV" ] && [ -s "$MODELS_FILE" ]; then
-  case $(cat "$MODELS_FILE") in
-    deepseek | kimi | ergo | kimi+deepseek | ergo+deepseek) DSH_ROMEO_MODELS=$(cat "$MODELS_FILE") ;;
-    *) printf 'dsh-romeo: remembered --models %s is not valid: forgotten\n' "$(cat "$MODELS_FILE")" >&2; rm -f "$MODELS_FILE" ;;
-  esac
-fi
-WEB_FILE=$CONFIG_DIR/web
-if [ -z "$WEB_ENV" ] && [ -s "$WEB_FILE" ]; then
-  case $(cat "$WEB_FILE") in
-    on | off) DSH_ROMEO_WEB=$(cat "$WEB_FILE") ;;
-    *) rm -f "$WEB_FILE" ;;
-  esac
-fi
-VOICE_FILE=$CONFIG_DIR/voice
-if [ -z "$VOICE_ENV" ] && [ -s "$VOICE_FILE" ]; then
-  case $(cat "$VOICE_FILE") in
-    on | off) DSH_ROMEO_VOICE=$(cat "$VOICE_FILE") ;;
-    *) rm -f "$VOICE_FILE" ;;
-  esac
-fi
-VISION_FILE=$CONFIG_DIR/vision
-if [ -z "$VISION_ENV" ] && [ -s "$VISION_FILE" ]; then
-  case $(cat "$VISION_FILE") in
-    auto | off) DSH_ROMEO_VISION=$(cat "$VISION_FILE") ;;
-    *) rm -f "$VISION_FILE" ;;
-  esac
-fi
+# The last --models, --web, --voice, --vision and --no-open, kept until the next one; set in the
+# environment, a choice wins over its remembered value; then the config file, the defaults.
+# recall VAR ENV FILE VALUE...: VAR from FILE, unless ENV (the environment's value) is set. A value
+# this version does not know (an older or edited file) is dropped, not fatal: it would block every
+# command, --stop included.
+recall() {
+  local var=$1 env=$2 file=$3 v ok
+  shift 3
+  [ -z "$env" ] && [ -s "$file" ] || return 0
+  v=$(cat "$file")
+  for ok in "$@"; do [ "$v" = "$ok" ] && { printf -v "$var" %s "$v"; return 0; }; done
+  printf 'dsh-romeo: remembered --%s %s is not valid: forgotten\n' "${file##*/}" "$v" >&2
+  rm -f "$file"
+}
 NO_OPEN_ENV=${DSH_ROMEO_NO_OPEN:-}
-NO_OPEN_FILE=$CONFIG_DIR/no-open
-if [ -z "$NO_OPEN_ENV" ] && [ -s "$NO_OPEN_FILE" ]; then
-  case $(cat "$NO_OPEN_FILE") in
-    on | off) DSH_ROMEO_NO_OPEN=$(cat "$NO_OPEN_FILE") ;;
-    *) rm -f "$NO_OPEN_FILE" ;;
-  esac
-fi
+MODELS_FILE=$CONFIG_DIR/models WEB_FILE=$CONFIG_DIR/web VOICE_FILE=$CONFIG_DIR/voice
+VISION_FILE=$CONFIG_DIR/vision NO_OPEN_FILE=$CONFIG_DIR/no-open
+recall DSH_ROMEO_MODELS "$MODELS_ENV" "$MODELS_FILE" deepseek kimi ergo kimi+deepseek ergo+deepseek
+recall DSH_ROMEO_WEB "$WEB_ENV" "$WEB_FILE" on off
+recall DSH_ROMEO_VOICE "$VOICE_ENV" "$VOICE_FILE" on off
+recall DSH_ROMEO_VISION "$VISION_ENV" "$VISION_FILE" auto off
+recall DSH_ROMEO_NO_OPEN "$NO_OPEN_ENV" "$NO_OPEN_FILE" on off
 : "${ROMEO_SSH_HOST:=romeo}"                             # ssh alias of a ROMEO login node
 : "${ROMEO_PROJECT:=}"                                   # Slurm project code charged for the model jobs
 : "${DSH_ROMEO_MODELS:=deepseek}"                        # deepseek, kimi, ergo, kimi+deepseek, ergo+deepseek
