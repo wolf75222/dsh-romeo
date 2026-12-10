@@ -458,10 +458,19 @@ check "stored ROMEO_LLM_KEY removed" bash -c "! grep -q ROMEO_LLM_KEY '$T/dsh-st
 check "other stored keys kept" grep -q "OTHER_KEY: keep-me" "$T/dsh-store/.credentials.yaml"
 check "removal said" has "removed a ROMEO_LLM_KEY"
 
-run --doctor
+# A dsh before 0.2.2 asks for no newer Node.js: "all good" does not depend on this computer's Node.
+FAKE_DSH_VERSION=0.2.1 run --doctor
 check "--doctor: all good" has "doctor: all good"
 check "--doctor: the fiche checked" has "fiche .*ok .*dsh-deepseek-v4.1-flash-1017-1m"
 check "--doctor: exit 0" test "$code" = 0
+# dsh 0.2.2 and later need Node.js 24.9: the row follows the Node.js running the tests (CI runs both).
+FAKE_DSH_VERSION=0.2.2 run --doctor
+if node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 24 || (a == 24 && b >= 9) ? 0 : 1)'; then
+  check "--doctor: dsh 0.2.2 on Node.js 24.9+, ok" has "dsh  *ok  *0.2.2"
+else
+  check "--doctor: dsh 0.2.2 on an older Node.js, failed" has "dsh  *failed  *0.2.2 needs Node.js 24.9 or later"
+  check "--doctor: dsh 0.2.2 on an older Node.js, exit 1" test "$code" != 0
+fi
 ROMEO_PROJECT= run --doctor
 check "--doctor without a project: fails and says so" bash -c "[ $code != 0 ] && grep -q 'project .*failed' <<<\"\$1\"" _ "$out"
 FAKE_ROMEO_UNREACHABLE=1 DSH_ROMEO_SOCKET=$T/other.sock run --doctor

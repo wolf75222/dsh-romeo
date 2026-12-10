@@ -1,0 +1,42 @@
+# Offline tests (tests/run.sh: bin/dsh-romeo against a fake ROMEO, the plugins' own tests,
+# shellcheck) on Linux and macOS. Node.js 22 and 24 cover both sides of dsh 0.2.2's Node.js 24.9
+# requirement in --doctor. No network to ROMEO, no GPU, no secret.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: ${{ matrix.os }}, Node.js ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: shellcheck (macOS)
+        if: runner.os == 'macOS'
+        run: brew install shellcheck
+      - name: tools
+        run: |
+          bash --version | head -1
+          node --version
+          python3 --version
+          shellcheck --version | sed -n 2p
+      - name: tests/run.sh
+        run: tests/run.sh
