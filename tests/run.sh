@@ -143,6 +143,19 @@ echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|TIMEOUT|2026-11-06T14:
 : >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run headless x
 check "start after a timed-out job: says so" has "it reached its time limit"
+# A failed job whose log holds none of the lines quoted after Slurm's state (no NCCL, Address,
+# No such file): an empty grep must not end --status under set -e and pipefail.
+echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|FAILED|2026-11-06T14:26:49|romeo-a031|1:0" >"$FAKE_ROMEO_STATE/sacct"
+run --status
+check "status: a failed job, nothing in its log: Slurm's state" has "failed .*14:26: Slurm says FAILED, exit 1:0"
+check "status: a failed job, nothing in its log: the jobs listed" has "DeepSeek-V4.1-Flash-1017  *-  *"
+check "status: a failed job, nothing in its log: exit 0" test "$code" = 0
+printf '%s\n' "RuntimeError: Engine core initialization failed. See root cause above." >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
+run --status
+check "status: a failed job, an unquoted hit: Slurm's state alone" has "Slurm says FAILED, exit 1:0\$"
+printf '%s\n' "torch.distributed.DistBackendError: NCCL error in: ProcessGroupNCCL.cpp:1970" "RuntimeError: Engine core initialization failed." >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
+run --status
+check "status: a failed job, NCCL in its log: quoted" has "Slurm says FAILED, exit 1:0: NCCL error"
 echo "romeollmtool-dsh-deepseek-v4.1-flash-1017-1m 900099|CANCELLED by 0|2026-11-06T12:48:01|romeo-a031|0:0" >"$FAKE_ROMEO_STATE/sacct"
 printf '%s\n' "INFO Free memory on device cuda:0 (91.3/95.0 GiB) on startup. Desired GPU memory utilization is (0.88, 83.6 GiB)" >"$FAKE_ROMEO_HOME/.romeollmtool/logs/slurm-900099.err"
 run --status

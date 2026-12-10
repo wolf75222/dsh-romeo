@@ -2,6 +2,11 @@
 
 [README](../README.md) · [Usage](usage.md) · [Other clients](clients.md) · [Tuning](tuning.md) · [How it works](how-it-works.md) · [Troubleshooting](troubleshooting.md) · **Changes** · [Development](development.md)
 
+## 2026-12-10
+
+- `--status` and a start no longer stop without a word after a failed model job whose log quotes no NCCL, address or missing-file line: they say Slurm's state and exit code, as meant. No more `grep -q` at the end of a pipe under `pipefail` (shellcheck 0.12, SC2337).
+- Tests on GitHub Actions: Linux and macOS, Node.js 22 and 24, shellcheck 0.12.0.
+
 ## 2026-12-02
 
 - Codex with `--web on`: web search through the MCP server `romeo-web` (RustXNG on ROMEO), in the profiles and the `config.toml` block; checked on Ergo. Claude's `romeo-web` is off by default (`DSH_ROMEO_CLAUDE_MCP=ask` to be offered it). Codex's catalog offers Ergo's efforts up to `max`, the default.
